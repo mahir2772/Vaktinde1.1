@@ -2815,4 +2815,11 @@ class AppLocalizationsTr extends AppLocalizations {
   String ramadanDayLabel(int day) {
     return 'Ramazan\'ın $day. günü';
   }
+
+  @override
+  String get tipPrayerSilence =>
+      'Namazda telefonunuz çalmasın: Namazdayım, vakitlerde ve Cuma namazında telefonu otomatik sessize alır.';
+
+  @override
+  String get tipPrayerSilenceAction => 'Ayarla';
 }

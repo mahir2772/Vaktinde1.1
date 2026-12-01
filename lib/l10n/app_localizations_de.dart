@@ -2900,4 +2900,11 @@ class AppLocalizationsDe extends AppLocalizations {
   String ramadanDayLabel(int day) {
     return 'Ramadan, Tag $day';
   }
+
+  @override
+  String get tipPrayerSilence =>
+      'Kein Klingeln im Gebet: Gebetsruhe schaltet Ihr Telefon zu Gebetszeiten und freitags automatisch stumm.';
+
+  @override
+  String get tipPrayerSilenceAction => 'Einrichten';
 }

@@ -4927,6 +4927,18 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Ramazan\'ın {day}. günü'**
   String ramadanDayLabel(int day);
+
+  /// No description provided for @tipPrayerSilence.
+  ///
+  /// In tr, this message translates to:
+  /// **'Namazda telefonunuz çalmasın: Namazdayım, vakitlerde ve Cuma namazında telefonu otomatik sessize alır.'**
+  String get tipPrayerSilence;
+
+  /// No description provided for @tipPrayerSilenceAction.
+  ///
+  /// In tr, this message translates to:
+  /// **'Ayarla'**
+  String get tipPrayerSilenceAction;
 }
 
 class _AppLocalizationsDelegate

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../common/app_analytics.dart' show AppAnalytics;
 import 'view/onboarding_language_view.dart' show permissionsPrimedKey;
 
 /// [InstallGuard.run] sonucu
@@ -46,6 +47,8 @@ class InstallGuard {
     'schedule_mode_v2', // PrayerRefreshService: bildirimler yeni kiple kuruldu
     'notifications_enabled', // NotificationService: bildirim izni durumu
     'last_headless_run', // PrayerRefreshService: arka plan görevinin son koşusu
+    AppAnalytics
+        .internalOptOutKey, // AppAnalytics: geliştirici cihazı analitik kapatma
   ];
 
   /// Bu cihazdaki ilk kurulum zamanı ([run] okur; okunamadıysa null).

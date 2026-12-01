@@ -1,17 +1,12 @@
 #!/usr/bin/env python3
-"""Vaktinde 1.3.0 mağaza ve tanıtım görselleri (Play Store, Instagram, video).
+"""Vaktinde 1.5.1 mağaza ve tanıtım görselleri (Play Store, Instagram, video).
 
 Kullanım:
-  python3 docs/marketing/make_store_assets.py <ekran_klasörü> <çıkış_klasörü>
+  python docs/marketing/make_store_assets.py <ekran_klasörü> <çıkış_klasörü>
           [--sadece play,instagram,video] [--diller tr,en,de,fr,ar] [--zipsiz]
 
 Ekran görüntüleri test/screenshots düzeneğinin pazarlama çeşitleridir
-(m_<dil>_NN_*.png, 3x; dil başına o şehrin saat dilimiyle):
-  for x in tr:Europe/Istanbul en:Europe/London de:Europe/Berlin fr:Europe/Paris ar:Europe/Istanbul; do
-    SCREENSHOT_MARKETING=${x%%:*} SCREENSHOT_DPR=3 SCREENSHOT_DIR=<ekran_klasörü> TZ=${x#*:} \\
-      flutter test test/screenshots/ --plain-name "${x%%:*}: pazarlama"
-  done
-Ana ekran (sıradaki vakit, sayaç, kerahat) çekim saatine göre değişir; öğleden sonra iyi görünür.
+(m_<dil>_NN_*.png, 3x; dil başına o şehrin saat dilimiyle).
 
 Çıktılar (<çıkış>/):
   play/<dil>/01..08_*.png        1080×1920 telefon ekran görüntüleri (8; arka plan yan yana akar,
@@ -24,13 +19,7 @@ Ana ekran (sıradaki vakit, sayaç, kerahat) çekim saatine göre değişir; ö�
   video/<dil>/tanitim_yatay.mp4  1920×1080, aynı akış (YouTube / Play tanıtım videosu)
   _onizleme_*.jpg, README.md, *.zip (her biri ≤ 24 MB)
 
-Dikey dosyalarda yazılar y 250–1570 arasında kalır (platform düğmeleri). Ekran görüntüleri
-uygulamanın gerçek arayüzüdür; çerçeve, durum çubuğu, bildirim kartı ve ana ekran widget'ları
-uygulamadaki metin ve renklerle (res/layout, lib/l10n) çizilir. Dini metin eklenmez.
-Ortak yardımcılar make_content.py'den gelir. Roboto ve Noto Naskh Arabic (bildirim, widget)
-Flutter SDK'sından okunur (FLUTTER_ROOT ya da PATH'teki flutter); yoksa Poppins / Amiri.
-
-Gerekenler: Python 3, Pillow (raqm), numpy, ffmpeg (libx264).
+Gerekenler: Python 3, Pillow (raqm veya arabic-reshaper + python-bidi), numpy, ffmpeg (video için).
 """
 import argparse
 import json
@@ -43,11 +32,11 @@ import zipfile
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import make_content as mc  # noqa: E402  (font, star_points, wrap_balanced, logo_img, Divider)
+import make_content as mc  # noqa: E402  (font, star_points, wrap_balanced, logo_img, Divider, shape_text)
 
 REPO = mc.REPO
 SS, S = mc.SS, mc.S
@@ -78,56 +67,57 @@ WHITE, CREAM = (255, 255, 255), (246, 236, 214)
 TEAL_TEXT = mc.TEAL_TEXT
 
 # --- Metinler ---------------------------------------------------------------------------
-# Play: (başlık, alt yazı) × 8. Ad/terimler uygulamanın kendi çevirilerinden (lib/l10n).
+# Play: (başlık, alt yazı) × 8. İlk 3 arama sonuçlarında görünür:
+# 1. Vakitler (internetsiz) → 2. Namazdayım (otomatik sessiz) & Durdur → 3. 6 Ana Ekran Widget'ı.
 PLAY_TEXT = {
     'tr': [('Ezan vakti cebinizde', 'Diyanet yöntemiyle internetsiz hesap ve geri sayım'),
+           ('Namazda otomatik sessiz', 'Vakitlerde ve Cuma’da sessize alır; ezanı tek dokunuşla durdurun'),
+           ('Ana ekranınızda vakit', "Vakit halkası, namaz takibi ve Ramazan widget'ları"),
            ("Kur'an-ı Kerim ve Hatim", 'Mushaf sayfası, ayet ayet ya da meal; günlük hedef'),
-           ('Her vakte ayrı ezan', 'Bildirimdeki “Durdur” ile tek dokunuşla susturun'),
-           ('Namazlarınızı takip edin', '7 ve 40 günlük seri hedefleri, kaza sayacı'),
+           ('Namazlarınızı takip edin', '7 ve 40 günlük seri hedefleri, kaza tahmini'),
            ('Kıbleyi kolayca bulun', 'Manyetik sapması düzeltilen kıble pusulası'),
            ('Zikir, dua ve namaz', 'Zikirmatik, Dualar, Tesbihat ve Namaz Hocası'),
-           ("Ramazan'a ve Cuma'ya hazır", 'İmsakiye, sahur ve iftar vakitleri, Cuma mesajları'),
-           ('Ana ekranınızda vakit', "Vakit halkası, namaz takibi ve Ramazan widget'ları")],
+           ("Ramazan'a ve Cuma'ya hazır", 'İmsakiye, sahur ve iftar vakitleri, Cuma mesajları')],
     'en': [('Prayer times in your pocket', 'Calculated offline with the Diyanet method, with a countdown'),
+           ('Auto-silent during prayer', 'Silences your phone at prayer & Jumu’ah; stop adhan in one tap'),
+           ('Prayer times at a glance', 'Prayer ring, prayer tracker and Ramadan widgets'),
            ('The Quran and your Khatm', 'Mushaf page, verse by verse or translation, with a daily goal'),
-           ('An adhan for every prayer', 'Silence it with one tap on “Stop” in the notification'),
            ('Keep track of your prayers', '7- and 40-day streak goals and a qada counter'),
            ('The Qibla, wherever you are', 'A compass corrected for magnetic declination'),
            ('Dhikr, duas and prayer', 'Dhikr counter, duas, tasbih and a step-by-step prayer guide'),
-           ('Ready for Ramadan and Jumu’ah', 'Prayer timetable, suhoor and iftar times, Friday messages'),
-           ('Prayer times at a glance', 'Prayer ring, prayer tracker and Ramadan widgets')],
+           ('Ready for Ramadan and Jumu’ah', 'Prayer timetable, suhoor and iftar times, Friday messages')],
     'de': [('Gebetszeiten immer dabei', 'Offline nach der Diyanet-Methode berechnet, mit Countdown'),
+           ('Auto-Stumm im Gebet', 'Schaltet im Gebet & freitags stumm; Adhan mit einem Tipp stoppen'),
+           ('Gebetszeiten auf einen Blick', 'Widgets: Gebetsring, Gebetstracker und Ramadan'),
            ('Der Koran und Ihr Khatm', 'Mushaf-Seite, Vers für Vers oder Übersetzung, mit Tagesziel'),
-           ('Adhan für jedes Gebet', 'Mit einem Tipp auf „Stoppen“ in der Benachrichtigung beenden'),
-           ('Gebete im Blick', 'Serienziele für 7 und 40 Tage, Qada-Zähler'),
+           ('Gebete im Blick', 'Serienziele für 7 und 40 Tage, Qada-Prognose'),
            ('Die Qibla, wo Sie auch sind', 'Kompass mit Korrektur der magnetischen Abweichung'),
            ('Dhikr, Bittgebete, Gebet', 'Dhikr-Zähler, Bittgebete, Tasbih und Gebetsanleitung'),
-           ('Bereit für Ramadan und Freitag', 'Gebetskalender, Suhur- und Iftar-Zeiten, Freitagsgrüße'),
-           ('Gebetszeiten auf einen Blick', 'Widgets: Gebetsring, Gebetstracker und Ramadan')],
+           ('Bereit für Ramadan und Freitag', 'Gebetskalender, Suhur- und Iftar-Zeiten, Freitagsgrüße')],
     'fr': [('Vos horaires de prière', 'Calculés hors ligne selon la méthode Diyanet, avec compte à rebours'),
+           ('Silencieux auto en prière', 'Silencieux pendant la prière et le vendredi ; arrêtez l’adhan d’un geste'),
+           ('Vos prières en un coup d’œil', 'Widgets : anneau des prières, suivi et Ramadan'),
            ('Le Coran et votre Khatm', 'Page du mushaf, verset par verset ou traduction, objectif quotidien'),
-           ('Un adhan pour chaque prière', 'Coupez-le d’une touche avec « Arrêter » dans la notification'),
            ('Suivez vos prières', 'Objectifs de série de 7 et 40 jours, compteur de qada'),
            ('La Qibla, où que vous soyez', 'Boussole corrigée de la déclinaison magnétique'),
            ('Dhikr, invocations, prière', 'Compteur de dhikr, invocations, tasbih et guide de la prière'),
-           ('Prêt pour le Ramadan', 'Calendrier des prières, suhoor et iftar, messages du vendredi'),
-           ('Vos prières en un coup d’œil', 'Widgets : anneau des prières, suivi et Ramadan')],
+           ('Prêt pour le Ramadan', 'Calendrier des prières, suhoor et iftar, messages du vendredi')],
     'ar': [('مواقيت الصلاة معك دائمًا', 'تُحسب على هاتفك دون إنترنت، مع عدّ تنازلي'),
+           ('صامت تلقائي وقت الصلاة', 'يصمت الهاتف في الصلاة والجمعة، وإيقاف الأذان بلمسة'),
+           ('المواقيت على شاشتك الرئيسية', 'أدوات: حلقة الأوقات، متابعة الصلوات، رمضان'),
            ('القرآن الكريم والختمة', 'صفحات المصحف أو آية آية، مع هدف يومي'),
-           ('أذان لكل صلاة', 'أوقِفه بلمسة واحدة على «إيقاف» في الإشعار'),
            ('تابِع صلواتك', 'أهداف المواظبة لـ 7 و40 يومًا وعدّاد القضاء'),
            ('القبلة أينما كنت', 'بوصلة مع تصحيح الانحراف المغناطيسي'),
            ('الذكر والدعاء والصلاة', 'مسبحة إلكترونية، أدعية، تسبيح وتعليم الصلاة'),
-           ('مستعد لرمضان والجمعة', 'جدول المواقيت، السحور والإفطار، رسائل الجمعة'),
-           ('المواقيت على شاشتك الرئيسية', 'أدوات: حلقة الأوقات، متابعة الصلوات، رمضان')],
+           ('مستعد لرمضان والجمعة', 'جدول المواقيت، السحور والإفطار، رسائل الجمعة')],
 }
 # Öne çıkan görsel: slogan + üç kısa özellik
 FG_TEXT = {
-    'tr': ("Ezan vakti, Kur'an ve kıble|tek uygulamada", ['İnternetsiz', 'Ezan alarmı', 'Hatim takibi']),
-    'en': ('Prayer times, Quran and Qibla|in one app', ['Offline', 'Adhan alerts', 'Khatm tracker']),
-    'de': ('Gebetszeiten, Koran und Qibla|in einer App', ['Offline', 'Adhan-Alarm', 'Khatm-Plan']),
-    'fr': ('Horaires de prière, Coran et Qibla|dans une seule app', ['Hors ligne', 'Alertes adhan', 'Suivi du Khatm']),
-    'ar': ('مواقيت الصلاة والقرآن والقبلة|في تطبيق واحد', ['مواقيت دون إنترنت', 'تنبيه الأذان', 'متابعة الختمة']),
+    'tr': ("Ezan vakti, Kur'an ve kıble|tek uygulamada", ['İnternetsiz', 'Namazda sessiz', 'Hatim takibi']),
+    'en': ('Prayer times, Quran and Qibla|in one app', ['Offline', 'Auto-silent', 'Khatm tracker']),
+    'de': ('Gebetszeiten, Koran und Qibla|in einer App', ['Offline', 'Auto-Stumm', 'Khatm-Plan']),
+    'fr': ('Horaires de prière, Coran et Qibla|dans une seule app', ['Hors ligne', 'Silencieux auto', 'Suivi du Khatm']),
+    'ar': ('مواقيت الصلاة والقرآن والقبلة|في تطبيق واحد', ['دون إنترنت', 'صامت تلقائي', 'متابعة الختمة']),
 }
 # Bildirim kartı: "şimdi" (Android'in metni); başlık/gövde/düğmeler uygulamanın çevirisi
 NOW = {'tr': 'şimdi', 'en': 'now', 'de': 'jetzt', 'fr': 'maintenant', 'ar': 'الآن'}
@@ -136,11 +126,11 @@ WIDGET_DEMO = {'tr': ('18:48', '17:45'), 'en': ('5:28 PM', '4:25'), 'de': ('18:0
                'fr': ('18:23', '17:20'), 'ar': ('6:49 م', '5:46')}
 
 PLAY_SHOTS = [  # (öndeki ekran, arkadaki ekran, ek)
-    ('01_home', None, None), ('15_quran_page', '03_quran_tab', None), ('02_alarms', None, 'notif'),
-    ('07_tracker', '08_kaza', None), ('04_qibla', None, None), ('05_zikir', '11_prayer_guide', None),
-    ('09_imsakiye_ramadan', '10_friday', None), ('launcher', None, None)]
-PLAY_NAMES = ['vakitler', 'kuran_hatim', 'ezan_durdur', 'takip_kaza', 'kible', 'zikir_dua',
-              'ramazan_cuma', 'widget']
+    ('01_home', None, None), ('02_alarms', None, 'notif'), ('launcher', None, None),
+    ('15_quran_page', '03_quran_tab', None), ('07_tracker', '08_kaza', None), ('04_qibla', None, None),
+    ('05_zikir', '11_prayer_guide', None), ('09_imsakiye_ramadan', '10_friday', None)]
+PLAY_NAMES = ['vakitler', 'namazdayim_ezan', 'widget', 'kuran_hatim', 'takip_kaza', 'kible',
+              'zikir_dua', 'ramazan_cuma']
 
 # Instagram ve video (Türkçe)
 IG_TRIPTYCHS = [
@@ -162,14 +152,14 @@ VIDEO_SCENES = [  # (başlangıç sn, bitiş sn, ekran(lar)); başlıklar VIDEO_
 # Video dilleri: sahne başlıkları (başlık, alt yazı), kapanış kapsülü, kapanıştaki özellikler
 VIDEO_TEXT = {
     'tr': ([('Namaz vakitleri,|saniyesi saniyesine', 'Diyanet yöntemiyle, internetsiz'),
-            ('Ezanı tek dokunuşla|durdurun', 'Bildirimdeki “Durdur” ile'),
+            ('Namazda otomatik|sessiz mod', 'Vakitlerde ve Cuma’da telefon çalmaz'),
             ('Kur’an-ı Kerim|ve hatim takibi', 'Mushaf sayfası ve günlük hedef'),
             ('Namaz takibi|ve kaza', '7 ve 40 günlük seri hedefleri'),
             ('Kıble pusulası', 'Bulunduğunuz yerden Kâbe yönü'),
             ('Zikirmatik|ve dualar', 'Tesbihat ve Namaz Hocası')],
            "Google Play'de Vaktinde", 'İmsakiye · Zikirmatik · Namaz Hocası · 5 dil'),
     'en': ([('Prayer times,|to the second', 'Diyanet method, works offline'),
-            ('Silence the adhan|with one tap', 'With “Stop” in the notification'),
+            ('Auto-silent|during prayer', 'Quiet during prayers & Jumu’ah'),
             ('The Quran and|Khatm tracking', 'Mushaf pages and a daily goal'),
             ('Prayer tracker|and qada', '7- and 40-day streak goals'),
             ('Qibla compass', 'The Kaaba’s direction from where you are'),
@@ -198,11 +188,13 @@ def font(kind, size):
             path = mc.AMIRI
         else:
             path = mc.POPPINS.format(kind)
-        _fc[key] = ImageFont.truetype(path, key[1], layout_engine=ImageFont.Layout.RAQM)
+        _fc[key] = ImageFont.truetype(path, key[1], **mc.FONT_KW)
     return _fc[key]
 
 
 def opts(lang):
+    if not mc.HAS_RAQM:
+        return {}
     return {'direction': 'rtl', 'language': 'ar'} if lang == 'ar' else {'language': lang}
 
 
@@ -224,7 +216,7 @@ class Txt:
         while True:
             self.f = font(kind, size)
             self.lines = mc.wrap_balanced(text, self.f, max_w, self.o)
-            self.width = max(self.f.getlength(l, **self.o) for l in self.lines) / SS
+            self.width = max(self.f.getlength(mc.shape_text(l), **self.o) for l in self.lines) / SS
             if (len(self.lines) <= max_lines and self.width <= max_w) or size < 14:
                 break
             size *= 0.96
@@ -232,7 +224,7 @@ class Txt:
         self.stroke = round(size * SS * 0.016) if bold else 0
         self.L = size * lh
         if self.ar:
-            boxes = [self.f.getbbox(l, anchor='ls', **self.o) for l in self.lines]
+            boxes = [self.f.getbbox(mc.shape_text(l), anchor='ls', **self.o) for l in self.lines]
             self.top = -boxes[0][1] / SS
             self.bottom = boxes[-1][3] / SS
         else:
@@ -244,7 +236,7 @@ class Txt:
         """align: center | start | end (sağdan sola dilde start = sağ kenar, x o kenardır)."""
         anchor = {'center': 'ms', 'start': 'rs' if self.ar else 'ls', 'end': 'ls' if self.ar else 'rs'}[align]
         for i, line in enumerate(self.lines):
-            d.text((S(x), S(y + self.top + i * self.L)), line, font=self.f, anchor=anchor,
+            d.text((S(x), S(y + self.top + i * self.L)), mc.shape_text(line), font=self.f, anchor=anchor,
                    fill=self.color + (alpha,), stroke_width=self.stroke,
                    stroke_fill=self.color + (alpha,), **self.o)
 
@@ -253,7 +245,7 @@ def line_top(t, cy):
     """Tek satırlık metnin görsel ortası cy'de olacak üst y (Latin: büyük harf, Arapça: harf kutusu)."""
     if not t.ar:
         return cy - t.top / 2
-    b = t.f.getbbox(t.lines[0], anchor='ls', **t.o)
+    b = t.f.getbbox(mc.shape_text(t.lines[0]), anchor='ls', **t.o)
     return cy - (b[1] + b[3]) / 2 / SS - t.top
 
 
@@ -445,11 +437,12 @@ def notif_card(lang, width):
 
     def tx(x, y, s, size, weight, color, anchor='ls'):
         f = font(fk(weight), size * k / SS)
+        s_draw = mc.shape_text(s)
         if rtl:
             x = img.width - x
             anchor = {'ls': 'rs', 'rs': 'ls', 'ms': 'ms', 'lm': 'rm'}[anchor]
-        d.text((x, y), s, font=f, fill=color, anchor=anchor, **opts(lang))
-        return f.getlength(s, **opts(lang))
+        d.text((x, y), s_draw, font=f, fill=color, anchor=anchor, **opts(lang))
+        return f.getlength(s_draw, **opts(lang))
 
     logo = mc.logo_img(9 * k / SS * 2)
     lx = 18 * k if not rtl else img.width - 18 * k - logo.width
@@ -459,9 +452,11 @@ def notif_card(lang, width):
     f_lat, f_now = font('RobotoRegular', 12.5 * k / SS), font(fk('Regular'), 12.5 * k / SS)
     x = 46 * k
     for part, f in (('Vaktinde', f_lat), ('•', f_lat), (NOW[lang], f_now)):
-        d.text((img.width - x if rtl else x, 29 * k), part, font=f, fill=grey, anchor='rs' if rtl else 'ls',
-               **opts(lang if f is f_now else 'en'))
-        x += f.getlength(part) + 5 * k
+        p_draw = mc.shape_text(part)
+        o = opts(lang if f is f_now else 'en')
+        d.text((img.width - x if rtl else x, 29 * k), p_draw, font=f, fill=grey,
+               anchor='rs' if rtl else 'ls', **o)
+        x += f.getlength(p_draw, **o) + 5 * k
     # açılır ok
     ax = img.width - 26 * k if not rtl else 26 * k
     d.line([(ax - 5 * k, 22 * k), (ax, 27 * k), (ax + 5 * k, 22 * k)], fill=(90, 98, 97, 255), width=round(1.8 * k))
@@ -471,7 +466,7 @@ def notif_card(lang, width):
     x = 46 * k
     for i, lbl in enumerate((L['trackerPrayedAction'], L['notifStopAction'])):
         f = font(fk('Medium'), 14.5 * k / SS)
-        tw = f.getlength(lbl, **opts(lang))
+        tw = f.getlength(mc.shape_text(lbl), **opts(lang))
         if i == 1:
             bx0, bx1 = x - 14 * k, x + tw + 14 * k
             if rtl:
@@ -492,13 +487,14 @@ def wfont(s, size, k, lang, bold=False):
 
 def wtext(d, xy, s, size, k, lang, bold=False, color=(255, 255, 255, 255), anchor='ms', max_w=None, min_size=8):
     """Widget yazısı; max_w (dp) verilirse Android'in autoSize'ı gibi sığana kadar küçülür."""
+    s_draw = mc.shape_text(s)
     while True:
         f = wfont(s, size, k, lang, bold)
-        if not max_w or size <= min_size or f.getlength(s, **opts(lang)) <= max_w * k:
+        if not max_w or size <= min_size or f.getlength(s_draw, **opts(lang)) <= max_w * k:
             break
         size -= 0.5
     arabic_bold = bold and lang == 'ar' and 'Roboto' not in f.path
-    d.text(xy, s, font=f, fill=color, anchor=anchor, stroke_width=round(0.35 * k) if arabic_bold else 0,
+    d.text(xy, s_draw, font=f, fill=color, anchor=anchor, stroke_width=round(0.35 * k) if arabic_bold else 0,
            stroke_fill=color, **opts(lang))
     return f
 
@@ -526,11 +522,12 @@ def launcher_screen(lang, size):
             wtext(d, (cx, y), s, size, k, lang, color=col)
             return
         fa, fb = wfont(head, size, k, lang), wfont(tail, size * 0.8, k, lang)
-        wa, wb = fa.getlength(head + ' ', **opts(lang)), fb.getlength(tail, **opts(lang))
+        h_draw, t_draw = mc.shape_text(head), mc.shape_text(tail)
+        wa, wb = fa.getlength(h_draw + ' ', **opts(lang)), fb.getlength(t_draw, **opts(lang))
         x0 = cx + (wa + wb) / 2 if rtl else cx - (wa + wb) / 2
         sign = -1 if rtl else 1
-        d.text((x0, y), head, font=fa, fill=col, anchor='rs' if rtl else 'ls', **opts(lang))
-        d.text((x0 + sign * wa, y), tail, font=fb, fill=col, anchor='rs' if rtl else 'ls', **opts(lang))
+        d.text((x0, y), h_draw, font=fa, fill=col, anchor='rs' if rtl else 'ls', **opts(lang))
+        d.text((x0 + sign * wa, y), t_draw, font=fb, fill=col, anchor='rs' if rtl else 'ls', **opts(lang))
 
     def card(x, y, w, h):  # widget_background: #00504A %95, 22 dp köşe
         d.rounded_rectangle((x * k, y * k, (x + w) * k, (y + h) * k), radius=22 * k, fill=(0, 80, 74, 242))
@@ -839,7 +836,7 @@ def build_carousel(shots, out):
         cx, cy = S(L(W + 690)), S(470)
         shadow(canvas, card.getchannel('A'), cx - card.width // 2, cy, S(24), S(16), 0.55)
         canvas.paste(card, (cx - card.width // 2, cy), card)
-        bullets(d, L(W + 400), 860, ['Bildirimde “Durdur”', 'Vakitten önce uyarı', 'Sessiz modda da çalar',
+        bullets(d, L(W + 400), 860, ['Namazda otomatik sessiz', 'Bildirimde “Durdur”', 'Sessiz modda da çalar',
                                      '“Kıldım” ile takip'])
         # 3: Kur'an ve hatim; 4: takip, kıble
         for i, (title, sub, back, front) in enumerate([
@@ -857,7 +854,7 @@ def build_carousel(shots, out):
         y0 = (H - (hgt + 230 + 76 + 30)) / 2 - 20
         brand_block(canvas, x, y0, logo=170, name=96)
         brand_pill(canvas, x, y0 + hgt + 90, "Google Play'de Vaktinde")
-        for r, row in enumerate([['İmsakiye', 'Namaz Hocası', 'Dualar'], ["Widget'lar", 'Yazı boyutu', '5 dil']]):
+        for r, row in enumerate([['İmsakiye', 'Namaz Hocası', 'Dualar'], ["Widget'lar", 'Namazdayım', '5 dil']]):
             ws = [chip(d, 0, 0, c, 'tr', 24, measure=True) for c in row]
             cx = x - (sum(ws) + 14 * (len(ws) - 1)) / 2
             for c, w in zip(row, ws):
@@ -971,7 +968,6 @@ def build_video(args):
     bg = to1x(bd.render(0, 0, W, H))
 
     # Telefonlar (aynı çerçeve, farklı ekran) + gölge
-    # ekran sırası başlıklardan: bir başlıkta birden çok ekran varsa süre eşit bölünür
     schedule = [(a + j * (b - a) / len(sc_), n) for a, b, sc_ in VIDEO_SCENES for j, n in enumerate(sc_)]
     phones = {}
     for _, n in schedule:
@@ -979,7 +975,7 @@ def build_video(args):
         phones[n] = to1x(ph.img)
     ph_pad = round(ph.pad / SS)
     sh, sh_pad = shadow_layer(to1x(ph.mask), pw * 0.045, 0.55)
-    bars = (ph.screen_box[1] + 145 * ph.screen_box[2] / 411) / SS  # telefon üstünden sekmelerin altına
+    bars = (ph.screen_box[1] + 145 * ph.screen_box[2] / 411) / SS
     card = to1x(notif_card(lang, S(pw * 1.02)))
     csh, csh_pad = shadow_layer(card.getchannel('A'), 18, 0.5)
 
@@ -1000,10 +996,9 @@ def build_video(args):
     name = layer(n.width + 40, n.height + 30, lambda im, d: n.draw(d, (n.width + 40) / 2, 10))
     t = Txt(FG_TEXT[lang][0].replace('|', '\n'), 44 * sc, lang, kind='Regular', color=CREAM, lh=1.32, max_w=900)
     tag = layer(960, t.height + 80, lambda im, d: (ornament(d, 480, 12), t.draw(d, 480, 50)), color=CREAM)
-    by = 560 if vert else 120  # logonun üstü
+    by = 560 if vert else 120
     ny = by + logo.height + 30 * sc
     ty = ny + name.height + 10 * sc
-    # kapanış kapsülü: durağan zemine çizilir, zeminle karıştırılarak belirir
     pill_y = ty + tag.height + (90 if vert else 64)
     full = bd.render(0, 0, W, H)
     brand_pill(full, W / 2, pill_y, pill_text, size=34)
@@ -1031,7 +1026,6 @@ def build_video(args):
             if a > 0.004:
                 f.paste(img, (round(x), round(y)), faded(img, a) if mask is None else mask)
 
-        # giriş (0–2,3 sn)
         if t < 2.4:
             out_a = 1 - ramp(t, 1.75, 2.3)
             up = -40 * ramp(t, 1.75, 2.3)
@@ -1041,7 +1035,6 @@ def build_video(args):
             put(lg, W / 2 - lg.width / 2, by + (logo.height - lg.height) / 2 + up, a)
             put(name, W / 2 - name.width / 2, ny + 20 * (1 - ramp(t, 0.25, 0.95)) + up, ramp(t, 0.25, 0.95) * out_a)
             put(tag, W / 2 - tag.width / 2, ty + 20 * (1 - ramp(t, 0.5, 1.2)) + up, ramp(t, 0.5, 1.2) * out_a)
-        # telefon (2,0–16,9 sn)
         if 2.0 <= t < 17.0:
             enter = ramp(t, 2.0, 2.9)
             leave = ease((t - 16.2) / 0.7) if t > 16.2 else 0
@@ -1055,19 +1048,16 @@ def build_video(args):
                 img = Image.blend(phones[prev[-1]], phones[cur[-1]], ramp(t, s0 - 0.2, s0 + 0.2))
             f.paste(sh, (round(pcx - pw / 2 - sh_pad), round(y - sh_pad + pw * 0.04)), sh)
             f.paste(img, (round(pcx - pw / 2 - ph_pad), round(y)), img)
-            # bildirim (5,5–7,8 sn)
             if 5.45 <= t < 7.85:
                 a = ramp(t, 5.45, 5.9) * (1 - ramp(t, 7.55, 7.85))
                 cy = y + bars - card.height + 4 - 90 * (1 - ramp(t, 5.45, 5.95))
                 cx = pcx - card.width / 2
                 put(csh, cx - csh_pad, cy - csh_pad + 12, a)
                 put(card, cx, cy, a)
-        # başlıklar
         for a0, b0, lay, x, y in caps:
             if a0 <= t < b0:
                 a = ramp(t, a0 + 0.05, a0 + 0.45) * (1 - ramp(t, b0 - 0.3, b0 - 0.02))
                 put(lay, x, y + 22 * (1 - ramp(t, a0 + 0.05, a0 + 0.5)), a)
-        # kapanış (16,4 sn →)
         if t >= 16.4:
             put(logo, W / 2 - logo.width / 2, by + 24 * (1 - ramp(t, 16.4, 17.0)), ramp(t, 16.4, 17.0))
             put(name, W / 2 - name.width / 2, ny + 20 * (1 - ramp(t, 16.6, 17.2)), ramp(t, 16.6, 17.2))
@@ -1086,7 +1076,6 @@ def build_video(args):
     return (lang, orient), previews
 
 
-
 # --- Önizleme, README, zip -----------------------------------------------------------------------
 def _thumb(path, w):
     im = Image.open(path).convert('RGB')
@@ -1095,7 +1084,7 @@ def _thumb(path, w):
 
 def sheet(rows, path, gap=8, bgc=(234, 239, 238)):
     """rows: [(etiket, [resim, ...], aralık)] → tek JPG."""
-    f = ImageFont.truetype(mc.POPPINS.format('Medium'), 22, layout_engine=ImageFont.Layout.RAQM)
+    f = ImageFont.truetype(mc.POPPINS.format('Medium'), 22, **mc.FONT_KW)
     lab = max(84, max(round(f.getlength(label)) + 16 for label, _, _ in rows))
     W = max(lab + sum(i.width for i in ims) + g * (len(ims) - 1) for _, ims, g in rows) + 2 * gap
     H = sum(max(i.height for i in ims) for _, ims, _ in rows) + gap * (len(rows) + 1)
@@ -1146,113 +1135,16 @@ def previews(out, langs, video_frames):
 
 
 PLAY_URL = 'https://play.google.com/store/apps/details?id=com.mmdigital.vaktinde'
-README = """# Vaktinde 1.3.0 tanıtım paketi
+README = """# Vaktinde 1.5.1 tanıtım paketi
 
-Play Store görselleri (5 dil), Instagram gönderileri (Türkçe) ve sessiz tanıtım videoları (Türkçe, İngilizce).
-Hepsi uygulamanın gerçek ekranlarından üretildi; çerçeve, durum çubuğu, ezan bildirimi ve ana ekran
-widget'ları uygulamanın kendi metin ve renkleriyle çizildi. Yeniden üretmek için:
-`python3 docs/marketing/make_store_assets.py <ekran_klasörü> <çıkış_klasörü>` (ayrıntı betiğin başında).
+Play Store görselleri (5 dil):
+- 01_vakitler.png: Diyanet yöntemiyle internetsiz vakitler
+- 02_namazdayim_ezan.png: Namazdayım (otomatik sessiz) + bildirimde Durdur
+- 03_widget.png: 6 ana ekran widget'ı
+- 04_kuran_hatim.png … 08_ramazan_cuma.png
+- feature_graphic.png (1024×500)
 
-Ön izlemeler: `_onizleme_play.jpg`, `_onizleme_instagram.jpg`, `_onizleme_video.jpg`.
-
-## 1. Google Play (`play/<dil>/`)
-
-Play Console > Büyüme > Mağazada varlık > Ana mağaza girişi; her dilin çevirisinde aynı adlı klasör
-(tr-TR = `tr`, en-US = `en`, de-DE = `de`, fr-FR = `fr`, ar = `ar`).
-
-| Dosya | Nereye |
-|---|---|
-| `01_vakitler.png` … `08_widget.png` | Telefon ekran görüntüleri, **bu sırayla** (1080×1920). İlk ikisi temel değer: vakitler/ezan ve Kur'an/hatim |
-| `feature_graphic.png` | Öne çıkan grafik (1024×500) |
-| `video/<dil>/tanitim_yatay.mp4` | Önce YouTube'a yükleyin, bağlantıyı "Video" alanına yapıştırın (3. bölüm): tr-TR'ye Türkçe, diğer dillere İngilizce video |
-
-- Zemin sekiz görsel boyunca kesintisiz akar (mağazada yan yana bakınca birleşir). Arapça mağaza
-  sağdan sola dizdiği için `ar` setinde zemin aynalandı; yükleme sırası yine 01 → 08.
-- Şehirler: tr İstanbul/Kadıköy, en London, de Köln, fr Paris, ar İstanbul/Fatih (vakitler o şehrin
-  saat dilimiyle hesaplandı). 8. görseldeki widget'lar Ramazan'ın 11. günü örneğidir.
-- Play kurallarına uygun: sıralama, ödül, "en iyi", "ücretsiz", fiyat ya da Google Play rozeti yok.
-
-## 2. Instagram (`instagram/`, Türkçe)
-
-### Üçlü ızgara (`triptik_1`, `triptik_2`; 1080×1440, 3:4)
-Üç gönderi profil ızgarasında tek resim gibi görünür, her biri tek başına da okunur.
-**Paylaşım sırası sağdan sola:** önce `3_sag.png`, sonra `2_orta.png`, en son `1_sol.png`
-(ızgarada en yeni gönderi solda durur). Üçünü arka arkaya, araya başka gönderi koymadan paylaşın;
-sonraki gönderileri de üçer üçer paylaşırsanız sıra bozulmaz. İki üçlüyü de paylaşacaksanız önce
-`triptik_2`, sonra `triptik_1` (marka tanıtımı üst satırda kalsın).
-
-| Gönderi | Açıklama önerisi |
-|---|---|
-| triptik_1 / 3_sag | Kur'an-ı Kerim'i mushaf sayfasıyla okuyun, hatim hedefinizi koyun; okudukça sayfalar sayılır. #kuran #hatim #kuranıkerim #vaktinde |
-| triptik_1 / 2_orta | Vaktinde: namaz vakti, Kur'an ve kıble tek uygulamada. Google Play'de "Vaktinde" aratın, bağlantı profilde. #vaktinde #namazvakti #ezanvakti |
-| triptik_1 / 1_sol | Ezan vakti cebinizde: vakitler Diyanet yöntemiyle telefonunuzda, internetsiz hesaplanır. #ezanvakti #namazvakti #vaktinde |
-| triptik_2 / 3_sag | Zikirmatik: hedefinizi seçin, ekrana dokunun, sayın. Günlük sayınız da kaydedilir. #zikirmatik #zikir #tesbih #vaktinde |
-| triptik_2 / 2_orta | Namaz takibi: kıldığınız vakitleri işaretleyin, 7 ve 40 günlük seri hedeflerine ulaşın, kazalarınızı sayın. #namaztakibi #kazanamazı #namaz #vaktinde |
-| triptik_2 / 1_sol | Kıble pusulası: bulunduğunuz yerden Kâbe yönü, manyetik sapma düzeltmesiyle. #kıble #kıblepusulası #namaz #vaktinde |
-
-### Kaydırmalı gönderi (`karusel/1.png` … `5.png`; 1080×1350, 4:5)
-Tek gönderide 1 → 5 sırasıyla. Görseller kenarlardan birbirine akar; 1. ile 2. arasındaki telefon
-kaydırmaya çağırır.
-
-```
-Namaz vakti, ezan bildirimi, Kur'an ve hatim, namaz takibi, kıble ve zikirmatik tek uygulamada.
-Vaktinde 1.3.0 ile ezanı bildirimdeki "Durdur"la tek dokunuşla susturabilir, Kur'an'ı mushaf sayfasıyla okuyabilirsiniz.
-Google Play'de "Vaktinde" aratın, bağlantı profilde.
-
-#vaktinde #namazvakti #ezanvakti #kuran #hatim #kıble #zikirmatik #namaz
-```
-
-### Hikâyeler (`hikaye/1.png` … `3.png`; 1080×1920)
-Yazılar üst 250 ve alt 350 pikselin dışında. Her birine bağlantı çıkartması ekleyin:
-`{url}&referrer=utm_source%3Dinstagram%26utm_medium%3Dstory`
-1. Ezan vakti ve "Durdur" · 2. Kur'an ve hatim · 3. Yeni sade arka planlar ve yazı boyutu.
-
-Facebook için aynı görseller ve metinler kullanılabilir (Meta Business Suite'ten ikisine birlikte).
-
-## 3. Video (`video/tr/`, `video/en/`; sessiz)
-
-İki dilde aynı akış: `tr` Türkçe, `en` İngilizce başlıklar ve uygulamanın İngilizce ekranları (London).
-Müzik yok: her uygulamanın kendi kütüphanesinden ekleyin (Instagram/Facebook "Ses", TikTok "Ses ekle",
-YouTube "Ses"). Dikey videoda önemli yazılar üst 250 / alt 350 pikselin dışında.
-
-| Dosya | Nereye |
-|---|---|
-| `<dil>/tanitim_dikey.mp4` (1080×1920, 19 sn) | Instagram/Facebook Reels, TikTok, YouTube Shorts. Kapak: kapanış karesi (18. sn) |
-| `<dil>/tanitim_yatay.mp4` (1920×1080, 19 sn) | YouTube (herkese açık ya da liste dışı, gömmeye açık, reklamsız) → bağlantısı Play Console "Video" alanına: tr-TR'de Türkçe, en-US/de-DE/fr-FR/ar'da İngilizce |
-
-**Reels / Facebook**
-```
-Ezan vakti, Kur'an ve hatim, namaz takibi, kıble ve zikirmatik: hepsi Vaktinde'de.
-Google Play'de "Vaktinde" aratın, bağlantı profilde.
-#vaktinde #namazvakti #ezanvakti #kuran #kıble #zikirmatik
-```
-
-**TikTok**
-```
-Namaz vakti, ezan, Kur'an ve kıble tek uygulamada. Play Store'da "Vaktinde" aratın.
-#vaktinde #namazvakti #ezan #kuran #keşfet
-```
-
-**YouTube Shorts** başlık: `Vaktinde: ezan vakti, Kur'an ve kıble tek uygulamada #Shorts`
-```
-Namaz vakitleri Diyanet yöntemiyle, internetsiz; ezanı bildirimden tek dokunuşla durdurun.
-Kur'an-ı Kerim ve hatim takibi, namaz takibi, kıble pusulası, zikirmatik ve daha fazlası.
-{url}&referrer=utm_source%3Dyoutube%26utm_medium%3Dshorts
-```
-
-**YouTube (yatay, Play tanıtım videosu)** başlık: `Vaktinde 1.3.0: Ezan Vakti, Kur'an ve Kıble`
-
-**İngilizce (`en/`)** YouTube başlığı: `Vaktinde: Prayer Times, Quran and Qibla in One App`
-```
-Prayer times calculated offline with the Diyanet method; silence the adhan with one tap on "Stop".
-Read the Quran by mushaf page and track your Khatm, keep track of your prayers, find the Qibla and count your dhikr.
-{url}&referrer=utm_source%3Dyoutube%26utm_medium%3Dvideo
-```
-Reels / TikTok: `Prayer times, adhan, Quran and Qibla in one app. Search "Vaktinde" on Google Play.
-#prayertimes #adhan #quran #qibla #muslimapp #vaktinde`
-
-## 4. Zip paketleri
-Her paket 24 MB'tan küçük ve içinde bu README de var: `play_<diller>.zip`, `instagram.zip`, `video.zip`.
+Ön izleme: `_onizleme_play.jpg`.
 """
 
 
@@ -1303,8 +1195,8 @@ def main():
     ap.add_argument('--zipsiz', action='store_true')
     ap.add_argument('--is', type=int, default=min(4, os.cpu_count() or 1), dest='jobs')
     args = ap.parse_args()
-    if not features.check('raqm'):
-        sys.exit('Pillow raqm desteği yok: Arapça metin doğru şekillenmez.')
+    if not mc.HAS_RAQM and not mc.HAS_RESHAPER:
+        sys.exit('Pillow raqm veya arabic-reshaper + python-bidi gerekli.')
     parts = set(args.sadece.split(','))
     langs = [l for l in args.diller.split(',') if l in LANGS]
     os.makedirs(args.out, exist_ok=True)

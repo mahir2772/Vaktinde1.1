@@ -1522,5 +1522,7 @@
                 "type": "int"
             }
         }
-    }
+    },
+    "tipPrayerSilence": "Kein Klingeln im Gebet: Gebetsruhe schaltet Ihr Telefon zu Gebetszeiten und freitags automatisch stumm.",
+    "tipPrayerSilenceAction": "Einrichten"
 }

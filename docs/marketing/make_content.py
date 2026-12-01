@@ -16,7 +16,7 @@ karesindeki %5 yakınlaşma dahil). Ekran görüntüleri docs/marketing/ekran/ a
 (uygulamanın test/screenshots düzeneğinden, tr açık tema). Metinler ve takvim:
 docs/marketing/icerik_takvimi.md. Dini metinler yalnızca buradaki listeden; ekleme yapılmaz.
 
-Gerekenler: Python 3, Pillow (raqm ile; Arapça şekillendirme), numpy, ffmpeg (libx264).
+Gerekenler: Python 3, Pillow (raqm veya arabic-reshaper + python-bidi), numpy, ffmpeg (video için).
 """
 import argparse
 import math
@@ -30,6 +30,25 @@ from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
+
+HAS_RAQM = features.check('raqm')
+FONT_KW = {'layout_engine': ImageFont.Layout.RAQM} if HAS_RAQM else {}
+try:
+    import arabic_reshaper
+    from bidi.algorithm import get_display
+    HAS_RESHAPER = True
+except ImportError:
+    HAS_RESHAPER = False
+
+
+def shape_text(text):
+    """raqm yokken (Windows) Arapça harfleri bağlar ve sağdan sola dizer."""
+    if HAS_RAQM or not HAS_RESHAPER:
+        return text
+    if any('\u0600' <= c <= '\u06ff' for c in text):
+        return get_display(arabic_reshaper.reshape(text))
+    return text
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
@@ -49,8 +68,8 @@ MINT = (224, 242, 241)
 GOLD = (238, 211, 148)
 TEAL_TEXT = (0, 105, 92)
 
-TR = {'language': 'tr'}
-AR = {'direction': 'rtl', 'language': 'ar'}
+TR = {'language': 'tr'} if HAS_RAQM else {}
+AR = {'direction': 'rtl', 'language': 'ar'} if HAS_RAQM else {}
 
 # Video: 8 sn × 30 fps, 0,6 sn yumuşak giriş, sonda %5 yakınlaşma
 FPS = 30
@@ -184,7 +203,7 @@ def font(kind, size):
     key = (kind, round(size * SS))
     if key not in _fonts:
         path = AMIRI if kind == 'Amiri' else POPPINS.format(kind)
-        _fonts[key] = ImageFont.truetype(path, key[1], layout_engine=ImageFont.Layout.RAQM)
+        _fonts[key] = ImageFont.truetype(path, key[1], **FONT_KW)
     return _fonts[key]
 
 
@@ -243,7 +262,7 @@ def wrap_lines(text, f, max_w, opts):
         cur = ''
         for word in para.split(' '):
             cand = word if not cur else cur + ' ' + word
-            if not cur or f.getlength(cand, **opts) <= S(max_w):
+            if not cur or f.getlength(shape_text(cand), **opts) <= S(max_w):
                 cur = cand
             else:
                 lines.append(cur)
@@ -257,7 +276,7 @@ def wrap_balanced(text, f, max_w, opts):
     '|' tercih edilen kırılım yeridir: metin tek satıra sığmazsa önce oradan bölünür."""
     if '|' in text:
         whole = text.replace('|', ' ')
-        if '\n' not in whole and f.getlength(whole, **opts) <= S(max_w):
+        if '\n' not in whole and f.getlength(shape_text(whole), **opts) <= S(max_w):
             return [whole]
         return [l for part in text.split('|') for l in wrap_balanced(part, f, max_w, opts)]
     base = wrap_lines(text, f, max_w, opts)
@@ -279,7 +298,7 @@ class TextBlock:
         if '\n' in text and not arabic:
             # Elle bölünmüş satırlar korunur: sığmayan satır varsa yazı küçülür
             for _ in range(40):
-                widest = max(font(kind, size).getlength(p, **self.opts) for p in text.split('\n')) / SS
+                widest = max(font(kind, size).getlength(shape_text(p), **self.opts) for p in text.split('\n')) / SS
                 if widest <= max_w:
                     break
                 size *= max(0.9, max_w / widest - 0.002)
@@ -288,19 +307,19 @@ class TextBlock:
         self.color = color
         self.L = size * lh
         if arabic:
-            boxes = [self.f.getbbox(l, anchor='ls', **self.opts) for l in self.lines]
+            boxes = [self.f.getbbox(shape_text(l), anchor='ls', **self.opts) for l in self.lines]
             self.top = -boxes[0][1] / SS
             self.bottom = boxes[-1][3] / SS
         else:
             self.top = -self.f.getbbox('H', anchor='ls')[1] / SS  # büyük harf yüksekliği
             self.bottom = 0.2 * size
         self.height = self.top + (len(self.lines) - 1) * self.L + self.bottom
-        self.width = max(self.f.getlength(l, **self.opts) for l in self.lines) / SS
+        self.width = max(self.f.getlength(shape_text(l), **self.opts) for l in self.lines) / SS
 
     def draw(self, d, cx, y):
         base = y + self.top
         for i, line in enumerate(self.lines):
-            d.text((S(cx), S(base + i * self.L)), line, font=self.f, anchor='ms',
+            d.text((S(cx), S(base + i * self.L)), shape_text(line), font=self.f, anchor='ms',
                    fill=self.color, **self.opts)
 
 
@@ -620,7 +639,7 @@ def contact_sheet(out_dir, ids):
     H = rows * (th + label) + (rows + 1) * gap
     sheet = Image.new('RGB', (W, H), (236, 241, 240))
     d = ImageDraw.Draw(sheet)
-    f = ImageFont.truetype(POPPINS.format('Medium'), 18, layout_engine=ImageFont.Layout.RAQM)
+    f = ImageFont.truetype(POPPINS.format('Medium'), 18, **FONT_KW)
     for i, cid in enumerate(ids):
         r, c = divmod(i, cols)
         x = gap + c * (tw + gap)
@@ -640,8 +659,8 @@ def main():
     ap.add_argument('--is', type=int, default=min(4, os.cpu_count() or 1), dest='jobs')
     args = ap.parse_args()
 
-    if not features.check('raqm'):
-        sys.exit('Pillow raqm desteği yok: Arapça metin doğru şekillenmez.')
+    if not HAS_RAQM and not HAS_RESHAPER:
+        sys.exit('Pillow raqm veya arabic-reshaper + python-bidi gerekli.')
     items = SPECIALS + PROMOS
     if args.sadece:
         want = set(args.sadece.split(','))

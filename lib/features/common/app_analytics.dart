@@ -1,5 +1,6 @@
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Reklam rızası (UMP) bu kullanıcı için gerekli mi
 enum ConsentRequirement {
@@ -109,9 +110,18 @@ class AnalyticsConsent {
 class AppAnalytics {
   AppAnalytics._();
 
-  /// Kişisel veri içermeyen, gönderilebilir parametreler: 'tip' (alarm türü),
-  /// 'sonuc' (ilk açılış izin sonucu: verildi / reddedildi)
+  /// Kişisel veri içermeyen, gönderilebilir parametreler: 'tip' (alarm/olay
+  /// türü), 'sonuc' (izin/eylem sonucu: verildi / reddedildi / istendi)
   static const Set<String> allowedParameters = {'tip', 'sonuc'};
+
+  /// Geliştirici cihazında (Play Store / release kurulumda) veri toplamayı
+  /// kapatan cihaza özgü bayrak (InstallGuard.deviceKeys'te; yedeğe girmez)
+  static const String internalOptOutKey = 'internal_analytics_opt_out';
+
+  static bool _internalOptOut = false;
+
+  /// Bu cihaz geliştirici cihazı olarak işaretli mi (analitik kapalı)
+  static bool get isInternalOptOut => _internalOptOut;
 
   /// Testte olayları yakalamak için
   @visibleForTesting
@@ -122,6 +132,14 @@ class AppAnalytics {
   @visibleForTesting
   static Future<void> Function(AnalyticsConsent consent) consentSink =
       _firebaseConsent;
+
+  /// Testte toplama durumunu yakalamak için
+  @visibleForTesting
+  static Future<void> Function(bool enabled) collectionSink =
+      _firebaseCollection;
+
+  @visibleForTesting
+  static void debugReset() => _internalOptOut = false;
 
   static Future<void> _firebase(String name, Map<String, Object>? parameters) =>
       FirebaseAnalytics.instance.logEvent(name: name, parameters: parameters);
@@ -134,11 +152,52 @@ class AppAnalytics {
         adPersonalizationSignalsConsentGranted: consent.adPersonalization,
       );
 
-  /// Olayı kaydeder; izinli olmayan parametreler atılır. Hata fırlatmaz.
+  static Future<void> _firebaseCollection(bool enabled) =>
+      FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(enabled);
+
+  /// Açılışta (InstallGuard'dan sonra) kayıtlı geliştirici bayrağını uygular.
+  /// Kapalıysa SDK toplamayı keser; açıksa debug manifest varsayılanına
+  /// dokunmaz.
+  static Future<bool> initInternalOptOut() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _internalOptOut = prefs.getBool(internalOptOutKey) ?? false;
+      if (_internalOptOut) {
+        await collectionSink(false);
+      }
+    } catch (e) {
+      debugPrint('Analytics dahili bayrağı okunamadı: $e');
+    }
+    return _internalOptOut;
+  }
+
+  /// Geliştirici cihazı anahtarını değiştirir ve kalıcı kaydeder.
+  static Future<bool> setInternalOptOut(bool optOut) async {
+    _internalOptOut = optOut;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (optOut) {
+        await prefs.setBool(internalOptOutKey, true);
+        await collectionSink(false);
+      } else {
+        await prefs.remove(internalOptOutKey);
+        if (!kDebugMode) {
+          await collectionSink(true);
+        }
+      }
+    } catch (e) {
+      debugPrint('Analytics dahili bayrağı kaydedilemedi: $e');
+    }
+    return _internalOptOut;
+  }
+
+  /// Olayı kaydeder; dahili cihazda göndermez, izinli olmayan parametreler
+  /// atılır. Hata fırlatmaz.
   static Future<void> logEvent({
     required String name,
     Map<String, Object>? parameters,
   }) async {
+    if (_internalOptOut) return;
     final safe = <String, Object>{
       for (final entry in (parameters ?? const <String, Object>{}).entries)
         if (allowedParameters.contains(entry.key)) entry.key: entry.value,
@@ -150,11 +209,12 @@ class AppAnalytics {
     }
   }
 
-  /// Analytics izinlerini verir; SDK sonraki açılışlar için de saklar. Hata
-  /// fırlatmaz, en fazla 5 sn bekler.
+  /// Analytics izinlerini verir; dahili cihazda her zaman reddedilmiş kalır.
+  /// SDK sonraki açılışlar için de saklar. Hata fırlatmaz, en fazla 5 sn bekler.
   static Future<void> applyConsent(AnalyticsConsent consent) async {
+    final effective = _internalOptOut ? AnalyticsConsent.denied : consent;
     try {
-      await consentSink(consent).timeout(const Duration(seconds: 5));
+      await consentSink(effective).timeout(const Duration(seconds: 5));
     } catch (e) {
       debugPrint('Analytics izni verilemedi: $e');
     }

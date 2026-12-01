@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -18,8 +19,12 @@ import '../../location_search_dialog/location_search_dialog.dart';
 import '../../main_wrapper/app_showcase.dart';
 import '../../notification_health/notification_health.dart';
 import '../../notification_health/view/notification_health_view.dart';
+import '../../onboarding/view/onboarding_language_view.dart'
+    show permissionsPrimedKey;
 import '../../prayer_tracker/streak_review.dart';
 import '../../settings/view/add_widget_sheet.dart';
+import '../../settings/view/prayer_silence_setting.dart'
+    show showPrayerSilenceSheet;
 import '../../settings/view/settings_view.dart';
 import '../prayer_schedule.dart';
 import '../view_model/home_view_model.dart';
@@ -54,6 +59,10 @@ class HomeView extends StatefulWidget {
   static final ValueNotifier<int> timesTabRequests = ValueNotifier(0);
 
   static void openTimesTab() => timesTabRequests.value++;
+
+  /// Testte platform kontrolünü aşmak için (Namazdayım sadece Android'de)
+  @visibleForTesting
+  static bool Function() prayerSilenceTipSupported = () => Platform.isAndroid;
 
   @override
   State<HomeView> createState() => _HomeViewState();
@@ -122,6 +131,15 @@ class _HomeViewState extends State<HomeView>
     return d != null &&
         NotificationHealth.vendorOf(d.manufacturer, d.brand) !=
             PhoneVendor.generic;
+  }
+
+  // Namazdayım ipucu: Android'de ilk kurulum izinleri tamamlandıysa ve özellik
+  // henüz açılmadıysa bir kez gösterilir
+  static Future<bool> _prayerSilenceTipDue(HomeViewModel viewModel) async {
+    if (!HomeView.prayerSilenceTipSupported()) return false;
+    if (viewModel.prayerSilence.enabled) return false;
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(permissionsPrimedKey) ?? false;
   }
 
   String? _computeNextKey(HomeViewModel vm) {
@@ -350,6 +368,15 @@ class _HomeViewState extends State<HomeView>
               ),
             ),
           ],
+          FeatureTip(
+            id: 'prayer_silence',
+            icon: Icons.do_not_disturb_on_outlined,
+            message: loc.tipPrayerSilence,
+            actionLabel: loc.tipPrayerSilenceAction,
+            onAction: () => showPrayerSilenceSheet(context),
+            when: () => _prayerSilenceTipDue(viewModel),
+            padding: const EdgeInsets.only(top: AppSpacing.lg),
+          ),
           FeatureTip(
             id: 'vendor_guide',
             icon: Icons.battery_alert_outlined,

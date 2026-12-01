@@ -246,6 +246,28 @@ Future<void> _runPermissionPriming(
     _logPermissionResult('bildirim_izni', notificationsGranted);
   }
 
+  // Bildirim izni verildiyse (Android 12 ve altında kurulumda açık gelir)
+  // yeni kullanıcıda gündüz vakitlerini (Öğle, İkindi, Akşam) varsayılan aç
+  var canNotify = notificationsGranted == true;
+  if (!canNotify && notificationsGranted == null && Platform.isAndroid) {
+    try {
+      canNotify =
+          await FlutterLocalNotificationsPlugin()
+              .resolvePlatformSpecificImplementation<
+                AndroidFlutterLocalNotificationsPlugin
+              >()
+              ?.areNotificationsEnabled() ??
+          false;
+    } catch (_) {}
+  }
+  if (canNotify && context.mounted) {
+    try {
+      await context.read<HomeViewModel>().enableDefaultAlarmsIfUnset();
+    } catch (e) {
+      debugPrint("Varsayılan alarmlar açılamadı: $e");
+    }
+  }
+
   // 2. Konum izni; verilirse varsayılan konum yerine gerçek konum alınır
   try {
     var permission = await Geolocator.checkPermission();

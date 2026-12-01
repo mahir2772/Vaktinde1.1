@@ -7,25 +7,27 @@ import 'package:ezan_saati/data/services/prayer_tracker.dart';
 import 'package:ezan_saati/l10n/app_localizations.dart';
 import '../../home/view_model/home_view_model.dart';
 
-/// Bildirim Ayarları satırı: "Namazdayım (otomatik sessiz)".
+/// "Namazdayım (otomatik sessiz)" alt ayar sayfasını açar (Bildirim Ayarları,
+/// Alarmlar sekmesi ve ana ekran ipucundan ortak kullanılır).
+Future<void> showPrayerSilenceSheet(BuildContext context) async {
+  final vm = context.read<HomeViewModel>();
+  await vm.refreshDndAccess();
+  if (!context.mounted) return;
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (_) => const _PrayerSilenceSheet(),
+  );
+}
+
+/// Bildirim Ayarları ve Alarmlar sekmesi satırı: "Namazdayım (otomatik sessiz)".
 /// Anahtar açıldığında Rahatsız Etmeyin (DND) erişimi henüz yoksa ayar sayfası
 /// açılarak izin adımı gösterilir; satıra dokununca süre, vakit ve Cuma ayarları
 /// alttan açılır.
 class PrayerSilenceSetting extends StatelessWidget {
   const PrayerSilenceSetting({super.key});
-
-  Future<void> _openSheet(BuildContext context) async {
-    final vm = context.read<HomeViewModel>();
-    await vm.refreshDndAccess();
-    if (!context.mounted) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => const _PrayerSilenceSheet(),
-    );
-  }
 
   Future<void> _toggle(
     BuildContext context,
@@ -34,7 +36,7 @@ class PrayerSilenceSetting extends StatelessWidget {
   ) async {
     await vm.setPrayerSilence(enabled: value);
     if (value && !vm.dndAccessGranted && context.mounted) {
-      await _openSheet(context);
+      await showPrayerSilenceSheet(context);
     }
   }
 
@@ -59,7 +61,7 @@ class PrayerSilenceSetting extends StatelessWidget {
             value: settings.enabled,
             onChanged: (v) => _toggle(context, viewModel, v),
           ),
-          onTap: () => _openSheet(context),
+          onTap: () => showPrayerSilenceSheet(context),
         );
       },
     );

@@ -1,0 +1,30 @@
+<tr-TR>
+• Daha hızlı ilk açılış: uygulama dili artık telefon dilinize göre otomatik seçilir
+• Yeni kurulumlarda bildirim izni verildiğinde öğle, ikindi ve akşam alarmları otomatik açılır
+• "Namazdayım (otomatik sessiz)" moduna artık doğrudan Alarmlar sekmesinden de ulaşabilirsiniz
+• Kararlılık ve performans iyileştirmeleri
+</tr-TR>
+<en-US>
+• Faster first launch: app language now matches your phone language automatically
+• On fresh installs, Dhuhr, Asr and Maghrib alerts turn on automatically once notifications are allowed
+• Quick access to Prayer silence (auto DND) directly from the Alarms tab
+• Stability and performance improvements
+</en-US>
+<de-DE>
+• Schnellerer Erststart: Die App-Sprache wird automatisch anhand Ihrer Telefonsprache gewählt
+• Bei Neuinstallation werden Dhuhr, Asr und Maghrib nach erteilter Benachrichtigungsberechtigung automatisch aktiviert
+• Direkter Zugriff auf „Gebetsruhe (Auto-Stumm)“ jetzt auch im Tab Alarme
+• Stabilitäts- und Leistungsverbesserungen
+</de-DE>
+<fr-FR>
+• Premier démarrage plus rapide : la langue de l'application suit automatiquement celle de votre téléphone
+• Lors d'une nouvelle installation, les alertes Dhuhr, Asr et Maghrib s'activent automatiquement après l'autorisation des notifications
+• Accès direct au mode « En prière (silencieux auto) » depuis l'onglet Alarmes
+• Améliorations de la stabilité et des performances
+</fr-FR>
+<ar>
+• تشغيل أول أسرع: يتم اختيار لغة التطبيق تلقائيًا حسب لغة هاتفك
+• عند التثبيت الجديد وبعد السماح بالإشعارات، تُفعَّل تنبيهات الظهر والعصر والمغرب تلقائيًا
+• وصول مباشر إلى وضع «أنا في الصلاة (صامت تلقائي)» من تبويب التنبيهات
+• تحسينات في الأداء والاستقرار
+</ar>

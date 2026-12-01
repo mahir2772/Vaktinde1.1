@@ -32,6 +32,10 @@ import '../alarm_health.dart';
 import '../../common/app_analytics.dart';
 
 class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
+  /// Yeni kurulumda bildirim izni verilirse otomatik açılan gündüz vakitleri
+  /// (İmsak ve Yatsı kullanıcıyı rahatsız etmemek için kapalı bırakılır)
+  static const List<String> defaultOnTimePrayers = ['Öğle', 'İkindi', 'Akşam'];
+
   final LocationService _locationService = LocationService();
   final PrayerTimeService _prayerTimeService = PrayerTimeService();
   final StorageService _storageService = StorageService();
@@ -790,19 +794,34 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
       dndAccessGranted = granted;
       notifyListeners();
     }
-    if (resyncIfChanged && changed && granted && prayerSilence.enabled) {
-      await _refreshService.syncPrayerSilence(
-        todayTimes: prayerTimes,
-        onTimeAlarms: onTimeAlarms,
-        silentModeSettings: silentModeSettings,
+    if (resyncIfChanged && changed && granted) {
+      unawaited(
+        AppAnalytics.logEvent(
+          name: 'namazdayim_izin',
+          parameters: {'sonuc': 'verildi'},
+        ),
       );
+      if (prayerSilence.enabled) {
+        await _refreshService.syncPrayerSilence(
+          todayTimes: prayerTimes,
+          onTimeAlarms: onTimeAlarms,
+          silentModeSettings: silentModeSettings,
+        );
+      }
     }
     return granted;
   }
 
   /// Sistemin Rahatsız Etmeyin erişim ekranını açar
-  Future<bool> openDndAccessSettings() =>
-      PrayerSilence.openPolicyAccessSettings();
+  Future<bool> openDndAccessSettings() {
+    unawaited(
+      AppAnalytics.logEvent(
+        name: 'namazdayim_izin',
+        parameters: {'sonuc': 'istendi'},
+      ),
+    );
+    return PrayerSilence.openPolicyAccessSettings();
+  }
 
   /// "Namazdayım" otomatik sessiz modu ayarını kaydeder ve pencereleri eşitler
   Future<void> setPrayerSilence({
@@ -811,6 +830,7 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     Set<String>? prayers,
     bool? fridayEnabled,
   }) async {
+    final wasEnabled = prayerSilence.enabled;
     final updated = prayerSilence.copyWith(
       enabled: enabled,
       durationMinutes: durationMinutes,
@@ -823,6 +843,14 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
       await _storageService.savePrayerSilenceSettings(updated);
     } catch (e, st) {
       reportNonFatal(e, st, reason: 'otomatik sessiz ayarı kaydedilemedi');
+    }
+    if (updated.enabled && !wasEnabled) {
+      unawaited(
+        AppAnalytics.logEvent(
+          name: 'namazdayim_acildi',
+          parameters: {'tip': updated.fridayEnabled ? 'cuma_dahil' : 'vakit'},
+        ),
+      );
     }
     if (updated.enabled) {
       await refreshDndAccess();
@@ -898,6 +926,33 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
       selectedReminderSounds: selectedReminderSounds,
       silentModeSettings: silentModeSettings,
     );
+  }
+
+  /// Yeni kurulumda bildirim izni verildiği an kullanıcı daha önce hiçbir
+  /// alarm tercihi kaydetmediyse gündüz vakitlerini ([defaultOnTimePrayers])
+  /// otomatik açar. Mevcut kullanıcıların ve yedekten dönenlerin ayarlarına
+  /// dokunmaz.
+  Future<bool> enableDefaultAlarmsIfUnset() async {
+    if (anyAlarmEnabled) return false;
+    final prefs = await SharedPreferences.getInstance();
+    final hasSavedChoice = PrayerRefreshService.vakitKeys.any(
+      (k) => prefs.containsKey('onTime_$k') || prefs.containsKey('reminder_$k'),
+    );
+    if (hasSavedChoice) return false;
+
+    for (final key in PrayerRefreshService.vakitKeys) {
+      onTimeAlarms[key] = defaultOnTimePrayers.contains(key);
+    }
+    notifyListeners();
+    await _storageService.saveSettings(
+      onTimeAlarms: onTimeAlarms,
+      reminderAlarms: reminderAlarms,
+      selectedSounds: selectedSounds,
+      selectedReminderSounds: selectedReminderSounds,
+      silentModeSettings: silentModeSettings,
+    );
+    unawaited(_rescheduleAlarms());
+    return true;
   }
 
   void toggleAlarm(String vakit, bool isExactTime, bool value) {

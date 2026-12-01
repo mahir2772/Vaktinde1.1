@@ -1522,5 +1522,7 @@
                 "type": "int"
             }
         }
-    }
+    },
+    "tipPrayerSilence": "Ne soyez plus dérangé pendant la prière : le mode En prière met votre téléphone en silencieux automatiquement.",
+    "tipPrayerSilenceAction": "Configurer"
 }

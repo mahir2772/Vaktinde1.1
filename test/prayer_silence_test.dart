@@ -1,12 +1,16 @@
 // "Namazdayım" otomatik sessiz modu: pencere planı, sesli ezanda 1 dk kayma,
 // Cuma penceresi birleşimi, Avrupa yazında gece yarısı sonrası Yatsı,
-// StorageService, BackupService, 5 dil ve Bildirim Ayarları arayüzü.
+// StorageService, BackupService, 5 dil, Bildirim Ayarları + Alarmlar sekmesi
+// ve ilk açılış aktivasyon kuralları (otomatik dil + varsayılan gündüz alarmı).
 import 'package:ezan_saati/core/ui/ui.dart';
 import 'package:ezan_saati/data/models/prayer_times_model.dart';
 import 'package:ezan_saati/data/services/backup_service.dart';
 import 'package:ezan_saati/data/services/prayer_silence.dart';
 import 'package:ezan_saati/data/services/storage_service.dart';
+import 'package:ezan_saati/features/common/app_analytics.dart';
+import 'package:ezan_saati/features/common/language_provider.dart';
 import 'package:ezan_saati/features/home/view_model/home_view_model.dart';
+import 'package:ezan_saati/features/home/widgets/alarm_settings_list.dart';
 import 'package:ezan_saati/features/settings/view/notification_settings_view.dart';
 import 'package:ezan_saati/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -184,6 +188,73 @@ void main() {
     );
   });
 
+  group('İlk açılış aktivasyonu (dil & varsayılan gündüz alarmları)', () {
+    test(
+      'LanguageProvider.prepare desteklenen cihaz dilini otomatik seçer',
+      () async {
+        final originalSink = AppAnalytics.sink;
+        final events = <(String, Map<String, Object>?)>[];
+        AppAnalytics.sink = (n, p) async => events.add((n, p));
+        addTearDown(() => AppAnalytics.sink = originalSink);
+
+        SharedPreferences.setMockInitialValues({});
+        final de = await LanguageProvider.prepare(
+          deviceLocale: const Locale('de', 'DE'),
+        );
+        expect(de.locale, const Locale('de'));
+        expect(de.selected, isTrue);
+        expect(events, hasLength(1));
+        expect(events.single.$1, 'dil_secildi');
+        expect(events.single.$2, {'tip': 'otomatik'});
+
+        // Desteklenmeyen dil: seçim ekranı açılır
+        events.clear();
+        SharedPreferences.setMockInitialValues({});
+        final es = await LanguageProvider.prepare(
+          deviceLocale: const Locale('es', 'ES'),
+        );
+        expect(es.selected, isFalse);
+        expect(events, isEmpty);
+
+        // Önceden seçilmiş kullanıcıya dokunulmaz
+        SharedPreferences.setMockInitialValues({
+          'is_language_selected': true,
+          'language_code': 'fr',
+        });
+        final existing = await LanguageProvider.prepare(
+          deviceLocale: const Locale('tr', 'TR'),
+        );
+        expect(existing.locale, const Locale('fr'));
+        expect(existing.selected, isTrue);
+        expect(events, isEmpty);
+      },
+    );
+
+    test(
+      'enableDefaultAlarmsIfUnset sadece Öğle/İkindi/Akşam açar, mevcut tercihi ezmez',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final vm = HomeViewModel();
+        addTearDown(vm.dispose);
+
+        expect(await vm.enableDefaultAlarmsIfUnset(), isTrue);
+        expect(vm.onTimeAlarms['Öğle'], isTrue);
+        expect(vm.onTimeAlarms['İkindi'], isTrue);
+        expect(vm.onTimeAlarms['Akşam'], isTrue);
+        expect(vm.onTimeAlarms['İmsak'], isFalse);
+        expect(vm.onTimeAlarms['Güneş'], isFalse);
+        expect(vm.onTimeAlarms['Yatsı'], isFalse);
+
+        // Kullanıcı tüm alarmları kapattıysa tekrar açılmaz
+        SharedPreferences.setMockInitialValues({'onTime_Öğle': false});
+        final vm2 = HomeViewModel();
+        addTearDown(vm2.dispose);
+        expect(await vm2.enableDefaultAlarmsIfUnset(), isFalse);
+        expect(vm2.onTimeAlarms['Öğle'], isNot(isTrue));
+      },
+    );
+  });
+
   group('5 dil ve arayüz', () {
     for (final code in ['tr', 'en', 'de', 'fr', 'ar']) {
       test('$code: tüm Namazdayım metinleri çevrili', () {
@@ -201,6 +272,8 @@ void main() {
           loc.prayerSilenceFridayTitle,
           loc.prayerSilenceFridaySub,
           loc.prayerSilenceNote,
+          loc.tipPrayerSilence,
+          loc.tipPrayerSilenceAction,
         ];
         for (final t in texts) {
           expect(t.trim(), isNotEmpty, reason: code);
@@ -208,6 +281,35 @@ void main() {
         }
       });
     }
+
+    testWidgets('Alarmlar sekmesinde Namazdayım satırı görünür', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final tr = lookupAppLocalizations(const Locale('tr'));
+      final vm = HomeViewModel()..prayerTimes = normalDay;
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<HomeViewModel>(
+          lazy: false,
+          create: (_) => vm,
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            locale: const Locale('tr'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: AlarmSettingsList(viewModel: vm, nextKey: 'Öğle'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(tr.prayerSilenceTitle), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets(
       'Bildirim Ayarları: satır açılır, süre ve Cuma ayarı kaydedilir',

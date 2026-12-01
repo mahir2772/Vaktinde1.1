@@ -2928,4 +2928,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String ramadanDayLabel(int day) {
     return 'اليوم $day من رمضان';
   }
+
+  @override
+  String get tipPrayerSilence =>
+      'لا يدع هاتفك يرن أثناء الصلاة: يضبط وضع «أنا في الصلاة» الهاتف على الصامت تلقائياً في الأوقات ويوم الجمعة.';
+
+  @override
+  String get tipPrayerSilenceAction => 'إعداد';
 }

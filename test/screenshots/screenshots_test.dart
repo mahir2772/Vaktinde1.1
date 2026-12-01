@@ -435,7 +435,7 @@ Future<void> _loadFonts() async {
       naskh
     else ...[
       '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
-      '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+      '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 'C:/Windows/Fonts/segoeui.ttf', 'C:/Windows/Fonts/segoeuib.ttf',
     ],
   ]);
   // google_fonts aile adları: Poppins_regular, Poppins_500 ...

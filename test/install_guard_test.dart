@@ -3,6 +3,7 @@
 // mevcut kurulumda hiçbir şey yeniden sorulmaz.
 import 'dart:io';
 
+import 'package:ezan_saati/features/common/app_analytics.dart';
 import 'package:ezan_saati/features/main_wrapper/main_wrapper.dart';
 import 'package:ezan_saati/features/onboarding/install_guard.dart';
 import 'package:ezan_saati/features/onboarding/view/onboarding_language_view.dart';
@@ -26,6 +27,7 @@ void main() {
     'schedule_mode_v2': true,
     'notifications_enabled': false,
     'last_headless_run': install - day,
+    AppAnalytics.internalOptOutKey: true,
   };
   final userData = <String, Object>{
     'language_code': 'tr',

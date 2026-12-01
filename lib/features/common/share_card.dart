@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,8 @@ import 'package:share_plus/share_plus.dart';
 import 'package:ezan_saati/core/app_links.dart';
 import 'package:ezan_saati/core/ui/ui.dart';
 import 'package:ezan_saati/l10n/app_localizations.dart';
+
+import 'app_analytics.dart';
 
 /// Paylaşım metninin sonu: "<başlık> · Vaktinde" + kampanyalı Play bağlantısı
 /// ([campaign]: friday / daily / greeting)
@@ -419,6 +422,12 @@ Future<void> shareAsText(
   final messenger = ScaffoldMessenger.maybeOf(context);
   try {
     await Share.share('${text.trim()}\n\n${shareCaption(title, campaign)}');
+    unawaited(
+      AppAnalytics.logEvent(
+        name: 'paylasim',
+        parameters: {'tip': '${campaign}_metin'},
+      ),
+    );
   } catch (_) {
     _snack(messenger, loc.shareFailed);
   }
@@ -504,6 +513,12 @@ Future<void> shareAsImage(
       ],
       fileNameOverrides: const [fileName],
       text: shareCaption(title, campaign),
+    );
+    unawaited(
+      AppAnalytics.logEvent(
+        name: 'paylasim',
+        parameters: {'tip': '${campaign}_resim'},
+      ),
     );
   } catch (_) {
     _snack(messenger, loc.shareFailed);

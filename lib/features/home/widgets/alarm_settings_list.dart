@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:ezan_saati/core/ui/ui.dart';
 import 'package:ezan_saati/l10n/app_localizations.dart';
 
+import '../../settings/view/prayer_silence_setting.dart';
 import '../prayer_schedule.dart';
 import '../view_model/home_view_model.dart';
 import 'alarm_health_banner.dart';
 
 /// "Alarmlar" sekmesi: en üstte izin uyarısı (varsa), "sessiz modda da çal"
-/// (8.0+) ve ilk ziyarette "Durdur" ipucu;
+/// (8.0+), "Namazdayım (otomatik sessiz)" ve ilk ziyarette "Durdur" ipucu;
 /// sonra her vakit için açılır kart (tam vakitte ezan, sessiz bildirim, ses
 /// seçimi, önceden uyarı). Sıradaki vakit vurgulanır. Aynı denetimler ana
 /// ekranda vakit hücresine dokununca alt sayfada açılır ([showPrayerAlarmSheet]).
@@ -37,8 +38,14 @@ class AlarmSettingsList extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AlarmHealthBanner(viewModel: viewModel),
-              if (viewModel.alarmStreamSupported)
+              if (viewModel.alarmStreamSupported) ...[
                 _AlarmStreamTile(viewModel: viewModel),
+                const SizedBox(height: AppSpacing.sm),
+              ],
+              const AppCard(
+                padding: EdgeInsets.zero,
+                child: PrayerSilenceSetting(),
+              ),
               FeatureTip(
                 id: 'alarms',
                 icon: Icons.notifications_paused_outlined,

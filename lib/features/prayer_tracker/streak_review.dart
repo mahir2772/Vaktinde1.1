@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/models/prayer_times_model.dart';
 import '../../data/services/prayer_tracker.dart';
 import '../../data/services/prayer_tracker_service.dart';
+import '../common/app_analytics.dart';
 
 /// Namaz takibinde 7 günlük tam seri (özel günler atlanır, takip ekranıyla aynı
 /// [PrayerTracker.streak]) uygulama içinde tamamlanınca Play'in
@@ -133,6 +134,7 @@ class StreakReviewPrompt {
           reachedGoal(before: before, after: streak)) {
         _done = await _requestReview(
           prefs,
+          tip: 'seri',
           delay: delay,
           canShow: () => _active && _calmForeground(canPrompt),
         );
@@ -236,6 +238,7 @@ class UsageReviewPrompt {
       if (open.ask) {
         _done = await _requestReview(
           prefs,
+          tip: 'kullanim',
           delay: delay,
           canShow: () => _lifecycle != null && _calmForeground(canPrompt),
         );
@@ -259,6 +262,7 @@ bool _calmForeground(bool Function()? canPrompt) =>
 /// istendiyse true. Önce kayıt: istek hata verse de bir daha sorulmaz.
 Future<bool> _requestReview(
   SharedPreferences prefs, {
+  required String tip,
   required Duration delay,
   required bool Function() canShow,
 }) async {
@@ -269,6 +273,9 @@ Future<bool> _requestReview(
   if (!canShow() || StreakReviewPrompt._requestedThisRun) return false;
   StreakReviewPrompt._requestedThisRun = true;
   await prefs.setBool(StreakReviewPrompt.requestedKey, true);
+  unawaited(
+    AppAnalytics.logEvent(name: 'puan_istendi', parameters: {'tip': tip}),
+  );
   await review.requestReview();
   return true;
 }

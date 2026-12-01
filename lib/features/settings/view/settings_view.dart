@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:in_app_review/in_app_review.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -10,6 +12,7 @@ import 'package:ezan_saati/core/ui/ui.dart';
 import 'package:ezan_saati/l10n/app_localizations.dart';
 import '../../app_guide/view/app_guide_view.dart';
 import '../../common/ad_consent.dart';
+import '../../common/app_analytics.dart';
 import '../../common/language_provider.dart';
 import '../../common/theme_provider.dart';
 import '../../home/view_model/home_view_model.dart';
@@ -150,7 +153,17 @@ class SettingsView extends StatelessWidget {
                 AppListTile(
                   leadingIcon: Icons.share_outlined,
                   title: loc.shareApp,
-                  onTap: () => Share.share(loc.shareText(AppLinks.playStoreLink('invite'))),
+                  onTap: () {
+                    unawaited(
+                      AppAnalytics.logEvent(
+                        name: 'paylasim',
+                        parameters: {'tip': 'invite'},
+                      ),
+                    );
+                    Share.share(
+                      loc.shareText(AppLinks.playStoreLink('invite')),
+                    );
+                  },
                 ),
                 AppListTile(
                   leadingIcon: Icons.star_outline,
@@ -195,6 +208,12 @@ class SettingsView extends StatelessWidget {
   }
 
   static Future<void> _openStoreListing() async {
+    unawaited(
+      AppAnalytics.logEvent(
+        name: 'puan_istendi',
+        parameters: {'tip': 'ayarlar'},
+      ),
+    );
     try {
       await InAppReview.instance.openStoreListing(
         appStoreId: 'com.mmdigital.vaktinde',
@@ -456,8 +475,10 @@ class _BackgroundOption extends StatelessWidget {
   }
 }
 
-/// Uygulama adı, gerçek sürüm (paket bilgisinden) ve yapımcı
-class _AboutFooter extends StatelessWidget {
+/// Uygulama adı, gerçek sürüm (paket bilgisinden) ve yapımcı.
+/// Sürüm yazısına 7 kez dokunmak bu cihazda analitik toplamayı açıp kapatır
+/// (geliştirici cihazlarını istatistikten hariç tutmak için).
+class _AboutFooter extends StatefulWidget {
   const _AboutFooter();
 
   static Future<String?>? _version;
@@ -472,6 +493,41 @@ class _AboutFooter extends StatelessWidget {
     } catch (e) {
       return null;
     }
+  }
+
+  @override
+  State<_AboutFooter> createState() => _AboutFooterState();
+}
+
+class _AboutFooterState extends State<_AboutFooter> {
+  static const int _tapsToToggle = 7;
+  int _tapCount = 0;
+  DateTime? _lastTap;
+
+  Future<void> _onVersionTap() async {
+    final now = DateTime.now();
+    if (_lastTap != null &&
+        now.difference(_lastTap!) > const Duration(seconds: 2)) {
+      _tapCount = 0;
+    }
+    _lastTap = now;
+    _tapCount++;
+    if (_tapCount < _tapsToToggle) return;
+    _tapCount = 0;
+
+    final disabled = await AppAnalytics.setInternalOptOut(
+      !AppAnalytics.isInternalOptOut,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          disabled
+              ? 'Dahili cihaz: Analytics kapalı'
+              : 'Dahili cihaz: Analytics açık',
+        ),
+      ),
+    );
   }
 
   @override
@@ -490,14 +546,18 @@ class _AboutFooter extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           Text(loc.appTitle, style: theme.textTheme.titleMedium),
           FutureBuilder<String?>(
-            future: _version ??= _loadVersion(),
+            future: _AboutFooter._version ??= _AboutFooter._loadVersion(),
             builder: (context, snapshot) {
               final version = snapshot.data;
               if (version == null) return const SizedBox.shrink();
-              return Text(
-                loc.versionLabel(version),
-                textAlign: TextAlign.center,
-                style: muted,
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _onVersionTap,
+                child: Text(
+                  loc.versionLabel(version),
+                  textAlign: TextAlign.center,
+                  style: muted,
+                ),
               );
             },
           ),

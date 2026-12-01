@@ -1608,5 +1608,7 @@
                 "type": "int"
             }
         }
-    }
+    },
+    "tipPrayerSilence": "Namazda telefonunuz çalmasın: Namazdayım, vakitlerde ve Cuma namazında telefonu otomatik sessize alır.",
+    "tipPrayerSilenceAction": "Ayarla"
 }

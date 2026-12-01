@@ -2919,4 +2919,11 @@ class AppLocalizationsFr extends AppLocalizations {
   String ramadanDayLabel(int day) {
     return 'Ramadan, jour $day';
   }
+
+  @override
+  String get tipPrayerSilence =>
+      'Ne soyez plus dérangé pendant la prière : le mode En prière met votre téléphone en silencieux automatiquement.';
+
+  @override
+  String get tipPrayerSilenceAction => 'Configurer';
 }

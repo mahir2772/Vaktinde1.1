@@ -28,6 +28,7 @@ import 'features/common/theme_provider.dart';
 import 'features/zikirmatik/view_model/zikir_view_model.dart';
 import 'features/common/ad_helper.dart';
 import 'features/common/ad_consent.dart';
+import 'features/common/app_analytics.dart';
 import 'core/ui/app_theme.dart';
 
 final NotificationService notificationService = NotificationService();
@@ -80,6 +81,7 @@ void main() async {
     const Duration(seconds: 3),
     onTimeout: () => InstallCheck.skipped,
   );
+  await AppAnalytics.initInternalOptOut();
 
   // Yeni kullanıcıya ilk 24 saat geçiş reklamı yok (kurulum zamanı
   // okunamadıysa kısıt yok)
@@ -93,6 +95,10 @@ void main() async {
   } catch (e) {
     debugPrint("Background Service Başlatılamadı: $e");
   }
+
+  // Kalıcı bildirim kararı (BackgroundManager) yazıldıktan sonra cihaz dili
+  // destekleniyorsa dil seçimi ekranı atlanır
+  final initialLanguage = await LanguageProvider.prepare();
 
   await _registerBackgroundRefresh();
 
@@ -122,7 +128,13 @@ void main() async {
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => HomeViewModel()),
-        ChangeNotifierProvider(create: (_) => LanguageProvider()),
+        ChangeNotifierProvider(
+          create: (_) => LanguageProvider(
+            initialLocale: initialLanguage.locale,
+            initialSelected: initialLanguage.selected,
+            loadOnCreate: false,
+          ),
+        ),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => ZikirViewModel()),
       ],

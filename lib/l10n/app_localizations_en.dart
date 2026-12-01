@@ -2890,4 +2890,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String ramadanDayLabel(int day) {
     return 'Ramadan, day $day';
   }
+
+  @override
+  String get tipPrayerSilence =>
+      'Keep your phone silent during prayer: auto DND silences it at prayer times and Jumu\'ah, then restores it.';
+
+  @override
+  String get tipPrayerSilenceAction => 'Set up';
 }
