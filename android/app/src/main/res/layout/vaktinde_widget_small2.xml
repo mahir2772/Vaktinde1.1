@@ -9,8 +9,6 @@
     android:orientation="horizontal"
     android:padding="12dp">
 
-    <!-- SOL BLOK: Konum ve Hicri Tarih -->
-    <!-- weight="1" sayesinde ekranın solunu tamamen sahiplenir -->
     <LinearLayout
         android:id="@+id/location_container"
         android:layout_width="0dp"
@@ -31,7 +29,6 @@
                 android:src="@android:drawable/ic_menu_mylocation"
                 android:tint="#FFFFFF" />
 
-            <!-- maxLines ve ellipsize ile taşmalar engellendi -->
             <TextView
                 android:id="@+id/widget_location"
                 android:layout_width="wrap_content"
@@ -59,8 +56,6 @@
 
     </LinearLayout>
 
-    <!-- SAĞ BLOK: Vakit İsmi ve Geri Sayım -->
-    <!-- Sadece ihtiyaç duyduğu kadar yer kaplar (wrap_content) ve sağa yaslanır -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -83,6 +78,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
+            android:countDown="true"
             android:fontFamily="monospace"
             android:textColor="#FFCA28"
             android:textSize="18sp"

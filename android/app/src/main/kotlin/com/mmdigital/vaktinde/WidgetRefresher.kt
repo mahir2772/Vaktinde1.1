@@ -12,20 +12,20 @@ import android.content.SharedPreferences
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import java.util.Calendar
 
 /**
- * Vakti geçmiş sayaçların kendini onarması. Vakit anındaki yenileme alarmı bazı üreticilerin
- * güç yöneticilerinde (Honor vb.) geç gelir ya da hiç gelmez; RemoteViews Chronometer sıfırda
- * duramadığı için sayaç eksiye düşer ("İkindiye −17:08"). Her yüzey (6 widget türü + kalıcı
- * bildirim) çizdiği hedefi ve günü kaydeder; süreç başlayınca, ekran / kilit açılınca ve ekran
- * açıkken dakikada bir (TIME_TICK) hesaplanan hedefle karşılaştırılır, farklıysa sadece o yüzey
- * yeniden çizilir. Yenileme alarmları, updatePeriodMillis ve saat değişimi yayınları aynen kalır.
- * Süreç yokken de WidgetHealJobService ~15 dk'da bir [refreshStale] çağırır (Doze'dan çıkınca kısa
- * sürede). Application.onCreate'ten çağrılır: hiçbir yol fırlatmaz.
+ * Vakti geçmiş sayaçların kendini onarması. Her yüzey (6 widget türü + kalıcı bildirim) çizdiği
+ * hedefi ve günü kaydeder; süreç başlayınca, ekran / kilit açılınca ve ekran açıkken dakikada bir
+ * (TIME_TICK) hesaplanan hedefle karşılaştırılır, farklıysa sadece o yüzey yeniden çizilir.
+ * Yeniden başlatma (BOOT_COMPLETED / BOOT_COUNT değişimi), uygulama güncellemesi
+ * (MY_PACKAGE_REPLACED) ve gün değişiminde [forceRedrawAll] önbelleğe bakmadan tüm aktif
+ * widget'ları yeniden çizip silinen alarmları geri kurar.
  */
 object WidgetRefresher {
     private const val STATE_PREFS = "vaktinde_widget_state"
+    private const val BOOT_COUNT_KEY = "_boot_count"
     private const val NOTIFICATION_ID = 888
     private val NOTIFICATION_SURFACE: String = NotificationUpdater::class.java.name
 
@@ -47,12 +47,6 @@ object WidgetRefresher {
         return Drawn(next?.time ?: 0L, PrayerWidgetData.dateKey(now))
     }
 
-    /**
-     * Sağlayıcının şu an çizmesi gereken durum. Ramazan ve takip widget'larının hedefi kendi
-     * değişim anı (imsak, akşam, farz vakti ya da gece yarısı); bunlar sıradaki vaktin ya da günün
-     * de değiştiği anlar olduğundan Watcher'ın [current] karşılaştırması onları da kapsar. Halkanın
-     * hedefi sonraki adımı (vakitler arasında da değişir): Watcher onu ayrıca karşılaştırır.
-     */
     private fun expected(providerClass: Class<*>, data: SharedPreferences, now: Calendar, current: Drawn): Drawn =
         when (providerClass) {
             VaktindeWidgetRamadanProvider::class.java ->
@@ -62,6 +56,15 @@ object WidgetRefresher {
             VaktindeWidgetTrackerProvider::class.java ->
                 Drawn(VaktindeWidgetTrackerProvider.state(data, now).switchAt, current.day)
             else -> current
+        }
+
+    private fun currentBootCount(context: Context): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            runCatching {
+                Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+            }.getOrDefault(-1)
+        } else {
+            -1
         }
 
     /**
@@ -78,20 +81,63 @@ object WidgetRefresher {
                     addAction(Intent.ACTION_USER_PRESENT)
                     addAction(Intent.ACTION_USER_UNLOCKED)
                 }
-                // Sistem yayınları dışa kapalı alıcıya da gelir; Android 13+ bayrak verilir
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     app.registerReceiver(watcher, filter, Context.RECEIVER_NOT_EXPORTED)
                 } else {
                     app.registerReceiver(watcher, filter)
                 }
             } catch (t: Throwable) {
-                // Dinleyici olmasa da açılış denetimi yapılır
                 t.printStackTrace()
             }
             Handler(Looper.getMainLooper()).post { watcher.check() }
         } catch (t: Throwable) {
             t.printStackTrace()
         }
+    }
+
+    /**
+     * Önbelleğe bakmadan tüm aktif widget'ları ve etkinse kalıcı bildirimi yeniden çizer,
+     * silinmiş yenileme alarmlarını ve onarım işini geri kurar (yeniden başlatma / güncelleme).
+     */
+    fun forceRedrawAll(context: Context, now: Calendar = Calendar.getInstance()): Boolean {
+        var clean = true
+        try {
+            val boot = currentBootCount(context)
+            if (boot >= 0) {
+                context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE).edit()
+                    .putInt(BOOT_COUNT_KEY, boot)
+                    .apply()
+            }
+            val manager = AppWidgetManager.getInstance(context)
+            if (manager != null) {
+                for ((providerClass, create) in PROVIDERS) {
+                    try {
+                        val ids = manager.getAppWidgetIds(ComponentName(context, providerClass))
+                        if (ids != null && ids.isNotEmpty()) create().onUpdate(context, manager, ids)
+                    } catch (t: Throwable) {
+                        clean = false
+                        t.printStackTrace()
+                    }
+                }
+            }
+            val data = context.getSharedPreferences(PrayerWidgetData.PREFS, Context.MODE_PRIVATE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                PrayerWidgetData.hasTimes(data) &&
+                PrayerWidgetData.persistentNotificationEnabled(data)
+            ) {
+                try {
+                    NotificationUpdater().onReceive(context, Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE))
+                } catch (t: Throwable) {
+                    clean = false
+                    t.printStackTrace()
+                }
+            }
+            WidgetHealJobService.schedule(context)
+        } catch (t: Throwable) {
+            clean = false
+            t.printStackTrace()
+        }
+        return clean
     }
 
     /**
@@ -110,6 +156,16 @@ object WidgetRefresher {
         var clean = true
         try {
             val state = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+            val boot = currentBootCount(context)
+            if (boot >= 0) {
+                val savedBoot = state.getInt(BOOT_COUNT_KEY, -1)
+                if (savedBoot >= 0 && savedBoot != boot) {
+                    return forceRedrawAll(context, now)
+                }
+                if (savedBoot != boot) {
+                    state.edit().putInt(BOOT_COUNT_KEY, boot).apply()
+                }
+            }
             for ((providerClass, create) in PROVIDERS) {
                 try {
                     if (drawn(state, providerClass.name) == expected(providerClass, data, now, current)) continue
@@ -121,16 +177,11 @@ object WidgetRefresher {
                     t.printStackTrace()
                 }
             }
-            // API 26 altında NotificationUpdater çizmez; vakit yazılmadıysa boş bildirim çıkmaz;
-            // kalıcı bildirim kapalıysa (Ayarlar) ne yenilenir ne geri getirilir
             val notification = drawn(state, NOTIFICATION_SURFACE)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && PrayerWidgetData.hasTimes(data) &&
                 PrayerWidgetData.persistentNotificationEnabled(data) && notification != current
             ) {
                 try {
-                    // Açıksa yenilenir. Hedef vakti geçtiyse kapalı da olsa geri getirilir: sistem
-                    // setTimeoutAfter ile kaldırmıştır ve zamanında gelen yenileme alarmı da aynısını
-                    // yapardı. Vakitten önce kullanıcı kapattıysa dokunulmaz (sıradaki vakitte döner).
                     val expired = notification != null && notification.target in 1..now.timeInMillis
                     if (expired || isNotificationActive(context)) {
                         NotificationUpdater().onReceive(context, Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE))
@@ -192,11 +243,6 @@ object WidgetRefresher {
         return manager.activeNotifications.any { it.id == NOTIFICATION_ID }
     }
 
-    /**
-     * TIME_TICK ekran açıkken dakikada bir gelir: hedef, gün ve halkanın adımı son temiz
-     * denetimdekiyle aynıysa sistem çağrısı yapılmadan çıkılır (sadece vakit metinleri
-     * ayrıştırılıp karşılaştırılır).
-     */
     private class Watcher(private val app: Context) : BroadcastReceiver() {
         private var lastClean: Pair<Drawn, Long>? = null
 
@@ -213,6 +259,23 @@ object WidgetRefresher {
             } catch (t: Throwable) {
                 t.printStackTrace()
             }
+        }
+    }
+}
+
+/**
+ * Yeniden başlatma, uygulama güncellemesi veya gün değişiminde tüm aktif widget'ları
+ * önbelleğe bakmadan yeniden çizer ve silinen yenileme alarmlarını geri kurar.
+ */
+class WidgetBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        when (intent?.action) {
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_DATE_CHANGED,
+            "android.intent.action.QUICKBOOT_POWERON",
+            "com.htc.intent.action.QUICKBOOT_POWERON",
+            -> WidgetRefresher.forceRedrawAll(context)
         }
     }
 }

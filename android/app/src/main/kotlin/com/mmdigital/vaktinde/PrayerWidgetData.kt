@@ -47,8 +47,21 @@ object PrayerWidgetData {
     // Sağlayıcı başına tek güncelleme alarmı; kurulum ve iptal aynı requestCode + intent
     private const val UPDATE_REQUEST_CODE = 0
 
+    // Vakitten 1,5 sn sonra tetiklenir: erken tetiklenip aynı vaktin yeniden seçilmesini engeller
+    private const val REFRESH_BUFFER_MS = 1_500L
+
     // İzinsiz yenileme penceresi (Android 12+ en kısa pencere 10 dk)
     private const val REFRESH_WINDOW_MS = 10 * 60 * 1000L
+
+    // Geri sayım (Chronometer) içeren widget'lar: üretici güç yöneticileri geciktirip sayacı
+    // eksiye düşürmesin diye Güneş gibi ezansız vakitlerde de setAlarmClock ile yenilenir
+    private val CHRONOMETER_PROVIDERS: Set<Class<*>> = setOf(
+        VaktindeWidgetLargeProvider::class.java,
+        VaktindeWidgetSmallProvider::class.java,
+        VaktindeWidgetSmall2Provider::class.java,
+        VaktindeWidgetRingProvider::class.java,
+        VaktindeWidgetRamadanProvider::class.java,
+    )
 
     /** Yenileme alarmının hedeflediği an (ms): gelince gecikme ölçülür ([noteRefreshDelay]) */
     const val EXTRA_TARGET = "vaktinde_refresh_target"
@@ -264,7 +277,12 @@ object PrayerWidgetData {
         Intent(context, providerClass).apply { action = AppWidgetManager.ACTION_APPWIDGET_UPDATE }
 
     /** Vakit gelince bu türdeki tüm widget'lar yenilenir; widget kalmadıysa alarm iptal */
-    fun scheduleWidgetUpdate(context: Context, providerClass: Class<*>, targetTime: Long) {
+    fun scheduleWidgetUpdate(
+        context: Context,
+        providerClass: Class<*>,
+        targetTime: Long,
+        forceAlarmClock: Boolean = providerClass in CHRONOMETER_PROVIDERS,
+    ) {
         try {
             val manager = AppWidgetManager.getInstance(context) ?: return
             val ids = manager.getAppWidgetIds(ComponentName(context, providerClass))
@@ -280,7 +298,8 @@ object PrayerWidgetData {
                 context, UPDATE_REQUEST_CODE, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            setRefreshAlarm(context, targetTime, pendingIntent)
+            val triggerTime = maxOf(targetTime + REFRESH_BUFFER_MS, System.currentTimeMillis() + REFRESH_BUFFER_MS)
+            setRefreshAlarm(context, targetTime, pendingIntent, forceAlarmClock, triggerTime)
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -314,27 +333,36 @@ object PrayerWidgetData {
 
     /**
      * Yenileme alarmı (widget'lar ve NotificationUpdater ortak). Tam zamanlı alarm izni yoksa
-     * (Android 12/12L'de "Alarmlar ve hatırlatıcılar" kapalı) setAlarmClock da SecurityException
-     * atar: izin istemeyen, cihazı uyandırmayan pencereli alarm kurulur (ekran açıkken en geç
-     * 10 dk, kapalıyken açılınca gelir). setAndAllowWhileIdle olmaz: Doze'da ezanla aynı
-     * "9 dk'da bir" kotasını paylaşıp ezanı geciktirir. O dakikada ezan "alarm saati" kipinde
-     * kuruluysa yenileme de o kipte (güç yöneticileri geciktirmez; simge zaten ezan için var),
-     * değilse setExactAndAllowWhileIdle (bazı üreticiler dakikalarca geciktirir).
+     * (Android 12/12L'de "Alarmlar ve hatırlatıcılar" kapalı) pencereli alarm kurulur.
+     * Geri sayımlı widget'lar ([forceAlarmClock] = true) ya da o dakikada ezan alarmı olan anlar
+     * setAlarmClock ile kurulur: Honor/Xiaomi/Huawei güç yöneticilerinin erteleyemediği tek kiptir.
      */
-    fun setRefreshAlarm(context: Context, targetTime: Long, pendingIntent: PendingIntent) {
+    fun setRefreshAlarm(
+        context: Context,
+        targetTime: Long,
+        pendingIntent: PendingIntent,
+        forceAlarmClock: Boolean = false,
+        triggerTime: Long = targetTime,
+    ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-            alarmManager.setWindow(AlarmManager.RTC, targetTime, REFRESH_WINDOW_MS, pendingIntent)
-        } else if (hasAlarmClockAt(context, targetTime)) {
+            alarmManager.setWindow(AlarmManager.RTC, triggerTime, REFRESH_WINDOW_MS, pendingIntent)
+            return
+        }
+        if (forceAlarmClock || hasAlarmClockAt(context, targetTime)) {
             val show = PendingIntent.getActivity(
                 context, 0, Intent(context, MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(targetTime, show), pendingIntent)
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetTime, pendingIntent)
+            val scheduled = runCatching {
+                alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerTime, show), pendingIntent)
+            }.isSuccess
+            if (scheduled) return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
         } else {
-            alarmManager.setExact(AlarmManager.RTC_WAKEUP, targetTime, pendingIntent)
+            alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
         }
     }
 

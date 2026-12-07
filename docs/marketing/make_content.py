@@ -181,6 +181,7 @@ PROMOS = [
          shots=['tr_47_prayer_tracker.png', 'tr_46_kaza_calc.png']),
     dict(id='13_tanitim_kuran', title='Kur’an-ı Kerim:\nkaldığın yerden devam',
          sub='Mushaf sayfası, meal ve yer imi', shots=['tr_70_quran_list.png']),
+    dict(id='14_tanitim_namazdayim', title='Namazda telefonun|otomatik sessizde', sub='Vakitlerde ve Cuma’da sessize alır, sonra açar', shots=['tr_25_namazdayim.png']),
 ]
 
 # Biçimler: tuval, içerik kutusu (x0, y0, x1, y1), marka satırı / kapsül merkezi

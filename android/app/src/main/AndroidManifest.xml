@@ -21,13 +21,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SHORT_SERVICE" tools:node="remove" />
     
-    
     <uses-feature android:name="android.hardware.sensor.compass" android:required="false" />
 
-    <!-- showWhenLocked/turnScreenOn yok: uygulama kilit ekranı üstünde açılmaz (tam ekran ezan
-         ekranı kullanılmıyor); kilit ekranındaki bildirime dokununca önce kilit açılır.
-         VaktindeApplication: Flutter'ın applicationName yer tutucusu (android.app.Application)
-         yerine; vakti geçmiş widget/bildirim sayaçlarını onarır (WidgetRefresher) -->
     <application
         android:label="Vaktinde"
         android:name=".VaktindeApplication"
@@ -37,9 +32,6 @@
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-4975388193054410~3263720480"/>
 
-        <!-- Consent Mode v2 varsayılanı: ilk açılışta UMP sonucu gelene kadar Analytics
-             izinleri kapalı (AB'de rızadan önce veri toplanmaz). AdConsent sonucu uygular:
-             GDPR dışı bölgede (UMP güncellenince) hepsi açılır (AnalyticsConsent.fromTcf). -->
         <meta-data android:name="google_analytics_default_allow_analytics_storage" android:value="false"/>
         <meta-data android:name="google_analytics_default_allow_ad_storage" android:value="false"/>
         <meta-data android:name="google_analytics_default_allow_ad_user_data" android:value="false"/>
@@ -72,7 +64,6 @@
             android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
 
-        <!-- Bildirimdeki "Kıldım" butonu için (eklenti bu alıcıyı kendisi tanımlamıyor) -->
         <receiver
             android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
@@ -88,8 +79,6 @@
             </intent-filter>
         </receiver>
 
-        <!-- "Namazdayım" otomatik sessiz modu: başlangıç/bitiş dışa kapalı; yeniden
-             başlatma ve saat değişimi alıcısı kayıtlı pencereleri yeniler -->
         <receiver
             android:name=".PrayerSilenceReceiver"
             android:exported="false" />
@@ -104,9 +93,6 @@
             </intent-filter>
         </receiver>
 
-        <!-- android:label: widget seçicide her widget'ın kendi adı.
-             TIME_SET / TIMEZONE_CHANGED (manifest alıcısına izinli örtük yayınlar): saat
-             değişince sayaç hemen yeniden kurulur -->
         <receiver android:name=".VaktindeWidgetSmallProvider" android:exported="true"
             android:label="@string/vaktinde_widget_small_label">
             <intent-filter>
@@ -143,7 +129,6 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_small2" />
         </receiver>
 
-        <!-- Ramazan: iftar/sahur sayacı, Ramazan dışında Ramazan'a kalan gün -->
         <receiver android:name=".VaktindeWidgetRamadanProvider" android:exported="true"
             android:label="@string/vaktinde_widget_ramadan_label">
             <intent-filter>
@@ -156,7 +141,6 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_ramadan" />
         </receiver>
 
-        <!-- Vakit halkası: önceki vakitten bu yana geçen süre + sıradaki vakte sayaç -->
         <receiver android:name=".VaktindeWidgetRingProvider" android:exported="true"
             android:label="@string/vaktinde_widget_ring_label">
             <intent-filter>
@@ -169,8 +153,6 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_ring" />
         </receiver>
 
-        <!-- Namaz takibi (bugün): vakte dokunuş uygulama açılmadan işaretler (aşağıdaki home_widget
-             alıcısı + servisi → Dart TrackerWidgetService) -->
         <receiver android:name=".VaktindeWidgetTrackerProvider" android:exported="true"
             android:label="@string/vaktinde_widget_tracker_label">
             <intent-filter>
@@ -183,9 +165,19 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_tracker" />
         </receiver>
 
-        <!-- home_widget etkileşimi (eklenti tanımlamıyor): widget'taki açık PendingIntent
-             (HomeWidgetBackgroundIntent) → alıcı → JobIntentService Flutter motorunda Dart geri
-             çağrısını çalıştırır. Dışa kapalı: başka uygulama işaret değiştiremez -->
+        <!-- Yeniden başlatma, güncelleme ve gün değişiminde tüm aktif widget'ları ve alarmlarını yeniler -->
+        <receiver
+            android:name=".WidgetBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name="es.antonborri.home_widget.HomeWidgetBackgroundReceiver"
             android:exported="false" />
@@ -194,7 +186,6 @@
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
 
-        <!-- Kalıcı bildirim (888): telefon açılınca ve güncellemeden sonra da yeniden çizilir -->
         <receiver android:name=".NotificationUpdater" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -209,13 +200,11 @@
             </intent-filter>
         </receiver>
 
-        <!-- Süreç yokken vakti geçmiş widget/bildirim sayaçlarını onaran periyodik iş (WidgetHealJobService) -->
         <service
             android:name=".WidgetHealJobService"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
 
-        <!-- WorkManager'ın dataSync tipli ön plan servisi kullanılmıyor (Play FGS beyanı gerekmesin) -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             tools:node="remove" />
