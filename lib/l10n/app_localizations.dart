@@ -611,7 +611,7 @@ abstract class AppLocalizations {
   /// No description provided for @prayerSilencePermissionBanner.
   ///
   /// In tr, this message translates to:
-  /// **'Otomatik sessiz modu için Android Rahatsız Etmeyin erişimine izin vermeniz gerekir.'**
+  /// **'Telefonu yalnızca namaz vakitlerinde sessize alıp süre bitince eski hâline döndürmek için bu izin gerekir. Açılan listede Vaktinde\'yi bulup izin verin.'**
   String get prayerSilencePermissionBanner;
 
   /// No description provided for @prayerSilenceGrantAccess.

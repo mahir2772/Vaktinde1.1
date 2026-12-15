@@ -1,6 +1,3 @@
-// Uygulama içi değerlendirme: namaz takibinde 7 günlük tam seri uygulamada
-// tamamlanınca ömür boyu bir kez; Play değerlendirmesi yoksa, başka pencere
-// açıkken, arka planda ya da bildirim aksiyonunda (ayrı isolate) istenmez.
 import 'dart:convert';
 
 import 'package:ezan_saati/core/ui/ui.dart';
@@ -56,7 +53,6 @@ const _notifications = MethodChannel(
 );
 const _geolocator = MethodChannel('flutter.baseflow.com/geolocator');
 
-/// Sahte zamanda [duration] boyunca 100 ms adımlarla ilerler
 Future<void> _pumpFor(WidgetTester tester, Duration duration) async {
   const step = Duration(milliseconds: 100);
   for (var t = Duration.zero; t < duration; t += step) {
@@ -74,7 +70,6 @@ void main() {
   final today = PrayerTracker.day(DateTime.now());
   String dk(int daysAgo) =>
       PrayerTracker.dateKey(PrayerTracker.addDays(today, -daysAgo));
-  // İmsak 00:00: dünün yatsısı "sürüyor" sayılmaz
   final times = PrayerTimesModel(
     imsak: '00:00',
     gunes: '06:00',
@@ -84,7 +79,6 @@ void main() {
     yatsi: '20:00',
   );
 
-  /// Bugünden önce [fullDays] tam gün; bugün [todayMask] (15 = yatsı hariç)
   Map<String, Object> streakPrefs(int fullDays, {int todayMask = 15}) => {
     'prayer_log': jsonEncode({
       for (var i = 1; i <= fullDays; i++) dk(i): PrayerTracker.fullMask,
@@ -184,13 +178,11 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool(StreakReviewPrompt.requestedKey), isTrue);
 
-      // Geri al + yeniden işaretle: seri yine 7 ama istenmez
       await service.setPrayed(today, 'Yatsı', false);
       await service.setPrayed(today, 'Yatsı', true);
       await prompt.settled;
       expect(reviewRequests, 1);
 
-      // Sonraki oturumda da (kayıttan) istenmez
       prompt.dispose();
       StreakReviewPrompt.debugReset();
       final next = startPrompt();
@@ -212,28 +204,31 @@ void main() {
       await prompt.settled;
       expect(reviewRequests, 0);
 
-      await service.setPrayed(today, 'Yatsı', true); // seri 8 → 9
+      await service.setPrayed(today, 'Yatsı', true);
       await prompt.settled;
       expect(reviewRequests, 1);
     });
 
-    test('özel gün seriyi bozmaz: arada özel gün varken 7. gün istenir', () async {
-      SharedPreferences.setMockInitialValues({
-        'prayer_log': jsonEncode({
-          for (var i = 1; i <= 7; i++)
-            if (i != 4) dk(i): PrayerTracker.fullMask,
-          dk(0): 15,
-        }),
-        'prayer_log_since': dk(7),
-        'tracker_excused': [dk(4)],
-      });
-      final prompt = startPrompt();
-      await prompt.settled;
-      expect(reviewRequests, 0);
-      await PrayerTrackerService().setPrayed(today, 'Yatsı', true); // 6 → 7
-      await prompt.settled;
-      expect(reviewRequests, 1);
-    });
+    test(
+      'özel gün seriyi bozmaz: arada özel gün varken 7. gün istenir',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'prayer_log': jsonEncode({
+            for (var i = 1; i <= 7; i++)
+              if (i != 4) dk(i): PrayerTracker.fullMask,
+            dk(0): 15,
+          }),
+          'prayer_log_since': dk(7),
+          'tracker_excused': [dk(4)],
+        });
+        final prompt = startPrompt();
+        await prompt.settled;
+        expect(reviewRequests, 0);
+        await PrayerTrackerService().setPrayed(today, 'Yatsı', true);
+        await prompt.settled;
+        expect(reviewRequests, 1);
+      },
+    );
 
     test('özel gün işareti seriyi 7\'ye çıkarsa da istenmez; '
         'sonraki namazla istenir', () async {
@@ -248,12 +243,11 @@ void main() {
       final service = PrayerTrackerService();
       final prompt = startPrompt();
       await prompt.settled;
-      // 4 gün önce özel gün: seri 3 → 7 (atlanan gün köprülenir)
       await service.setExcused(PrayerTracker.addDays(today, -4), true);
       await prompt.settled;
       expect(reviewRequests, 0);
 
-      await service.setPrayed(today, 'Yatsı', true); // 7 → 8
+      await service.setPrayed(today, 'Yatsı', true);
       await prompt.settled;
       expect(reviewRequests, 1);
     });
@@ -264,7 +258,6 @@ void main() {
       final service = PrayerTrackerService();
       final prompt = startPrompt();
       await prompt.settled;
-      // Yedekteki kayıt: seri 2 → 9
       final restored = streakPrefs(9);
       await PrayerTrackerService.replaceRecords(
         () async => BackupService.restore(
@@ -281,7 +274,7 @@ void main() {
       await prompt.settled;
       expect(reviewRequests, 0);
 
-      await service.setPrayed(today, 'Yatsı', true); // 9 → 10
+      await service.setPrayed(today, 'Yatsı', true);
       await prompt.settled;
       expect(reviewRequests, 1);
     });
@@ -358,7 +351,6 @@ void main() {
   });
 
   group('Kullanım günü', () {
-    // Saat enjekte edilir: gün dönümü elle ilerletilir
     var now = DateTime(2026, 10, 10, 9);
     const day = PrayerTracker.epochDay;
 
@@ -380,16 +372,15 @@ void main() {
       return prompt;
     }
 
-    /// İkinci gün dün sayılmış: bugünkü açılış üçüncü gün
     Map<String, Object> twoDays() => {
       UsageReviewPrompt.countKey: 2,
       UsageReviewPrompt.lastDayKey: day(now) - 1,
+      UsageReviewPrompt.opensCountKey: UsageReviewPrompt.goalOpens - 1,
     };
 
     Future<int?> storedCount() async => (await SharedPreferences.getInstance())
         .getInt(UsageReviewPrompt.countKey);
 
-    // Ön plana dönüş (bildirim çekmecesi kapanınca da olur)
     Future<void> resume() async {
       await lifecycle(AppLifecycleState.inactive);
       await lifecycle(AppLifecycleState.resumed);
@@ -411,9 +402,8 @@ void main() {
       expect(open(1, 100), (count: 1, ask: false));
       expect(open(1, 100, launch: true), (count: 1, ask: false));
       expect(open(1, 99), (count: 2, ask: false));
-      expect(open(2, 90), (count: 3, ask: true)); // aradaki boş günler sayılmaz
+      expect(open(2, 90), (count: 3, ask: true));
       expect(open(2, 100, launch: true), (count: 2, ask: false));
-      // Hedefteyken aynı gün ön plana dönüş (reklam, ayarlar) istemez
       expect(open(3, 100), (count: 3, ask: false));
       expect(open(3, 100, launch: true), (count: 3, ask: true));
       expect(open(9, 99), (count: 10, ask: true));
@@ -430,7 +420,6 @@ void main() {
       expect(prefs.getInt(UsageReviewPrompt.countKey), 3);
       expect(prefs.getInt(UsageReviewPrompt.lastDayKey), day(now));
 
-      // Sonraki oturumda, yeni günde de (kayıttan) istenmez
       prompt.dispose();
       StreakReviewPrompt.debugReset();
       now = now.add(const Duration(days: 1));
@@ -528,10 +517,7 @@ void main() {
     });
 
     test('iki tetik aynı oturumda: tek istek', () async {
-      SharedPreferences.setMockInitialValues({
-        ...streakPrefs(6),
-        ...twoDays(),
-      });
+      SharedPreferences.setMockInitialValues({...streakPrefs(6), ...twoDays()});
       final usage = startUsage();
       final streak = StreakReviewPrompt(
         todayTimes: () => times,
@@ -545,10 +531,34 @@ void main() {
       await streak.settled;
       expect(reviewRequests, 1);
     });
+
+    test(
+      '3 farklı günde 5\'ten az açılışta istenmez, 5. açılışta istenir',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          UsageReviewPrompt.countKey: 2,
+          UsageReviewPrompt.lastDayKey: day(now) - 1,
+          UsageReviewPrompt.opensCountKey: 2,
+        });
+        final third = startUsage();
+        await third.settled;
+        expect(reviewRequests, 0);
+        third.dispose();
+
+        final fourth = startUsage();
+        await fourth.settled;
+        expect(reviewRequests, 0);
+        fourth.dispose();
+
+        final fifth = startUsage();
+        await fifth.settled;
+        expect(reviewRequests, 1);
+      },
+    );
   });
 
   group('Ana ekran (MainWrapper)', () {
-    var locationPermission = 2; // kullanırken
+    var locationPermission = 2;
 
     setUp(() {
       locationPermission = 2;
@@ -633,8 +643,14 @@ void main() {
     });
 
     testWidgets('tanıtım turu sürerken istenmez', (tester) async {
-      // Tur görülmemiş (kayıt yedekten gelmiş olabilir: seri var)
-      await pumpMain(tester, {...streakPrefs(6), permissionsPrimedKey: true});
+      await pumpMain(tester, {
+        ...streakPrefs(6),
+        tourSeenKey: false,
+        permissionsPrimedKey: true,
+        WhatsNew.seenKey: WhatsNew.version,
+      });
+      ShowcaseView.get().startShowCase([homeLangKey]);
+      await _pumpFor(tester, const Duration(milliseconds: 500));
       final loc = lookupAppLocalizations(const Locale('tr'));
       expect(find.text(loc.showcaseLanguage), findsOneWidget);
       await PrayerTrackerService().setPrayed(today, 'Yatsı', true);
@@ -644,7 +660,7 @@ void main() {
     });
 
     testWidgets('izin penceresi açıkken istenmez', (tester) async {
-      locationPermission = 0; // izin yok: açıklama penceresi açılır
+      locationPermission = 0;
       await pumpMain(tester, {...streakPrefs(6), tourSeenKey: false});
       final loc = lookupAppLocalizations(const Locale('tr'));
       expect(find.text(loc.permissionPrimingTitle), findsOneWidget);
@@ -654,10 +670,10 @@ void main() {
       await finish(tester);
     });
 
-    /// İkinci gün dün sayılmış: bu açılış üçüncü gün
     Map<String, Object> twoUsageDays() => {
       UsageReviewPrompt.countKey: 2,
       UsageReviewPrompt.lastDayKey: PrayerTracker.epochDay(DateTime.now()) - 1,
+      UsageReviewPrompt.opensCountKey: UsageReviewPrompt.goalOpens - 1,
     };
 
     testWidgets('3. kullanım günü: açılış akışından birkaç saniye sonra '
@@ -668,7 +684,7 @@ void main() {
         permissionsPrimedKey: true,
         WhatsNew.seenKey: WhatsNew.version,
       });
-      expect(reviewRequests, 0); // önce vakitler görünsün
+      expect(reviewRequests, 0);
       await _pumpFor(tester, const Duration(seconds: 3));
       expect(reviewRequests, 1);
       final prefs = await SharedPreferences.getInstance();
@@ -676,22 +692,31 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('3. kullanım günü: tanıtım turu ya da izin penceresi '
-        'sürerken istenmez', (tester) async {
-      await pumpMain(tester, {...twoUsageDays(), permissionsPrimedKey: true});
-      final loc = lookupAppLocalizations(const Locale('tr'));
-      expect(find.text(loc.showcaseLanguage), findsOneWidget);
-      await _pumpFor(tester, const Duration(seconds: 4));
-      expect(reviewRequests, 0);
-      await finish(tester);
+    testWidgets(
+      '3. kullanım günü: tanıtım turu ya da izin penceresi sürerken istenmez',
+      (tester) async {
+        await pumpMain(tester, {
+          ...twoUsageDays(),
+          tourSeenKey: false,
+          permissionsPrimedKey: true,
+          WhatsNew.seenKey: WhatsNew.version,
+        });
+        ShowcaseView.get().startShowCase([homeLangKey]);
+        await _pumpFor(tester, const Duration(milliseconds: 500));
+        final loc = lookupAppLocalizations(const Locale('tr'));
+        expect(find.text(loc.showcaseLanguage), findsOneWidget);
+        await _pumpFor(tester, const Duration(seconds: 4));
+        expect(reviewRequests, 0);
+        await finish(tester);
 
-      locationPermission = 0;
-      await pumpMain(tester, {...twoUsageDays(), tourSeenKey: false});
-      expect(find.text(loc.permissionPrimingTitle), findsOneWidget);
-      await _pumpFor(tester, const Duration(seconds: 4));
-      expect(reviewRequests, 0);
-      await finish(tester);
-    });
+        locationPermission = 0;
+        await pumpMain(tester, {...twoUsageDays(), tourSeenKey: false});
+        expect(find.text(loc.permissionPrimingTitle), findsOneWidget);
+        await _pumpFor(tester, const Duration(seconds: 4));
+        expect(reviewRequests, 0);
+        await finish(tester);
+      },
+    );
 
     testWidgets('3. kullanım günü: Yenilikler açıkken istenmez, kapanınca '
         'istenir', (tester) async {

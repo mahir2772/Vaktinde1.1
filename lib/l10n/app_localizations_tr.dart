@@ -301,7 +301,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get prayerSilencePermissionBanner =>
-      'Otomatik sessiz modu için Android Rahatsız Etmeyin erişimine izin vermeniz gerekir.';
+      'Telefonu yalnızca namaz vakitlerinde sessize alıp süre bitince eski hâline döndürmek için bu izin gerekir. Açılan listede Vaktinde\'yi bulup izin verin.';
 
   @override
   String get prayerSilenceGrantAccess => 'Rahatsız Etmeyin izni ver';

@@ -44,12 +44,8 @@ export 'app_showcase.dart'
         toolsKey,
         TourRequests;
 
-/// Tanıtım turu görüldü mü (false = görüldü; tur başlarken yazılır)
 const String tourSeenKey = 'is_first_launch_showcase_v3';
 
-/// Alt menü (Ana Sayfa, Kur'an, Kıble, Zikir, Araçlar) + banner + tanıtım turu.
-/// Sekme değişiminde reklam yok; geçiş ve açılış reklamı kuralları AdHelper'da.
-/// Uygulama verisini (HomeViewModel.initializeApp) tek yerden burada başlatır.
 class MainWrapper extends StatefulWidget {
   const MainWrapper({super.key});
 
@@ -60,36 +56,26 @@ class MainWrapper extends StatefulWidget {
 class _MainWrapperState extends State<MainWrapper> with WidgetsBindingObserver {
   int _currentIndex = 0;
 
-  // Sekmeler ilk ziyarette kurulur: pusula/konum ve Kur'an listesi açılışta
-  // başlamaz
   final Set<int> _visited = {MainTab.home.index};
 
-  // Tur birden fazla kez başlamasın
   bool _isTutorialChecked = false;
-
-  // Açılış akışı (tur/izinler/Yenilikler) bitti: ipuçları ondan sonra
+  bool _tourFinishRegistered = false;
   bool _startupDone = false;
 
-  // Arka plana gidiş anı (uygulama açılış reklamı sadece ≥30 sn dönüşte)
   DateTime? _pausedAt;
-
-  // Bildirimden istenen ekran pencereler kapanana kadar bekler
   Timer? _routeRetry;
+  Timer? _startupDelayTimer;
+  Completer<void>? _startupDelayCompleter;
 
-  // Değerlendirme isteği (açılış akışından sonra; ömür boyu tek istek ortak):
-  // 7 günlük tam seride ya da uygulama 3 farklı günde açılınca
   late final StreakReviewPrompt _reviewPrompt;
   late final UsageReviewPrompt _usagePrompt;
 
-  // Kur'an, Kıble ve Zikir sekmelerinde ya da bildirim yönlendirmesinde açılış
-  // reklamı gösterilmez
   bool _isAppOpenSuppressed() {
     if (!_startupDone || NotificationRoutes.pending.value != null) return true;
     final tab = MainTab.values[_currentIndex];
     if (tab == MainTab.quran || tab == MainTab.qibla || tab == MainTab.zikir) {
       return true;
     }
-    // Alt sayfa (Dualar, Namaz Hocası, Kur'an okuyucu vb.) açıkken bölme
     if (mounted && Navigator.of(context).canPop()) return true;
     return false;
   }
@@ -104,8 +90,6 @@ class _MainWrapperState extends State<MainWrapper> with WidgetsBindingObserver {
       canPrompt: _canPromptReview,
     );
     _usagePrompt = UsageReviewPrompt(canPrompt: _canPromptReview);
-    AdHelper.instance.loadInterstitialAd();
-    AdHelper.instance.loadAppOpenAd();
     AdHelper.instance.startupWindowOpen = () => !_canPromptReview();
     AdHelper.instance.appOpenSuppressed = _isAppOpenSuppressed;
     HomeView.alarmsTabRequests.addListener(_showHomeTab);
@@ -116,6 +100,7 @@ class _MainWrapperState extends State<MainWrapper> with WidgetsBindingObserver {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      unawaited(AppAnalytics.logFeatureOpen(MainTab.home.name));
       final loc = AppLocalizations.of(context);
       if (loc != null) {
         context.read<HomeViewModel>().initializeApp(loc);
@@ -138,21 +123,27 @@ class _MainWrapperState extends State<MainWrapper> with WidgetsBindingObserver {
     }
   }
 
-  /// Açılış sırası: ilk kez → tanıtım turu (izinler turun sonunda); sonraki
-  /// açılışlarda tur yoksa → izin akışı hiç tamamlanmadıysa izinler (ör. tur
-  /// yarıda kaldı), ardından pil optimizasyonu (en fazla bir kez), sonra bu
-  /// sürüme güncelleyene Yenilikler (bir kez; yeni kurulumda yok). Pencereler
-  /// üst üste binmez.
+  Future<void> _cancellableDelay(Duration duration) {
+    final completer = Completer<void>();
+    _startupDelayCompleter = completer;
+    _startupDelayTimer?.cancel();
+    _startupDelayTimer = Timer(duration, () {
+      if (!completer.isCompleted) completer.complete();
+    });
+    return completer.future;
+  }
+
   Future<void> _runStartupFlow() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final isFirstTime = prefs.getBool(tourSeenKey) ?? true;
       if (!mounted) return;
-      if (isFirstTime && _startTour()) {
+      if (isFirstTime) {
         await prefs.setBool(tourSeenKey, false);
-        // İlk açılış hunisi: tur kurulum başına bir kez başlar; 'tur_bitti'
-        // gelmeyen tur yarıda kalmıştır
-        AppAnalytics.logEvent(name: 'tur_basladi');
+        AppAnalytics.logEvent(name: 'ilk_vakit_goruldu');
+        await _cancellableDelay(const Duration(milliseconds: 1200));
+        if (!mounted) return;
+        await primePermissionsIfNeeded(context);
         if (mounted) await WhatsNew.showIfNeeded(context, updated: false);
         return;
       }
@@ -160,9 +151,8 @@ class _MainWrapperState extends State<MainWrapper> with WidgetsBindingObserver {
       if (!mounted) return;
       await context.read<HomeViewModel>().requestBatteryOptimizationOnce();
       if (!mounted) return;
-      await WhatsNew.showIfNeeded(context, updated: !isFirstTime);
+      await WhatsNew.showIfNeeded(context, updated: true);
     } finally {
-      // Değerlendirme isteği ve ipuçları açılış pencereleriyle çakışmaz
       if (mounted) {
         _startupDone = true;
         _reviewPrompt.start();
@@ -172,11 +162,8 @@ class _MainWrapperState extends State<MainWrapper> with WidgetsBindingObserver {
     }
   }
 
-  // İpucu: açılış akışı bittiyse ve değerlendirmeyle aynı pencereler kapalıysa
   bool _canShowTip() => _startupDone && _canPromptReview();
 
-  // İzin, rıza formu ya da tanıtım turu açıkken değerlendirme istenmez (ilk
-  // reklam fırsatındaki "Reklamlar hakkında" açıklaması da gösterilmez)
   bool _canPromptReview() =>
       !permissionPrimingActive &&
       !AdConsent.isGatheringConsent &&
@@ -190,10 +177,6 @@ class _MainWrapperState extends State<MainWrapper> with WidgetsBindingObserver {
     }
   }
 
-  /// Bildirimden istenen ekran (NotificationRoutes): açılış akışı bittikten
-  /// sonra, tur/izin/rıza pencereleri kapalıyken (ipuçlarıyla aynı kapı)
-  /// açılır; o zamana kadar saniyede bir yeniden denenir. Geçiş reklamı yok
-  /// (AdMob: bildirimden açılan ekranda geçiş reklamı gösterilmez).
   void _openNotificationRoute() {
     _routeRetry?.cancel();
     final target = NotificationRoutes.pending.value;
@@ -203,7 +186,12 @@ class _MainWrapperState extends State<MainWrapper> with WidgetsBindingObserver {
       return;
     }
     NotificationRoutes.pending.value = null;
-    switch (target.split(':')) {
+    final parts = target.split(':');
+    AppAnalytics.logEvent(
+      name: 'bildirim_tiklandi',
+      parameters: {'tip': parts.first},
+    );
+    switch (parts) {
       case [NotificationRoutes.friday]:
         Navigator.push(
           context,
@@ -236,12 +224,16 @@ class _MainWrapperState extends State<MainWrapper> with WidgetsBindingObserver {
     FeatureTip.detachGate(_canShowTip);
     NotificationRoutes.pending.removeListener(_openNotificationRoute);
     _routeRetry?.cancel();
+    _startupDelayTimer?.cancel();
+    if (_startupDelayCompleter != null &&
+        !_startupDelayCompleter!.isCompleted) {
+      _startupDelayCompleter!.complete();
+    }
     _reviewPrompt.dispose();
     _usagePrompt.dispose();
     super.dispose();
   }
 
-  // Sekme içinden istenen geçiş (ör. ana ekranın Kur'an kartı)
   bool _showTab(MainTab tab) {
     if (!mounted) return false;
     if (_currentIndex != tab.index) {
@@ -249,19 +241,20 @@ class _MainWrapperState extends State<MainWrapper> with WidgetsBindingObserver {
         _visited.add(tab.index);
         _currentIndex = tab.index;
       });
+      unawaited(AppAnalytics.logFeatureOpen(tab.name));
+      if (tab == MainTab.tools) {
+        AdHelper.instance.loadInterstitialAd();
+      }
     }
     return true;
   }
 
-  // "Alarmlar" sekmesi istendi (Bildirim Kontrolü): ana sayfa sekmesi seçilir
   void _showHomeTab() {
     if (_currentIndex == MainTab.home.index) return;
     setState(() => _currentIndex = MainTab.home.index);
+    unawaited(AppAnalytics.logFeatureOpen(MainTab.home.name));
   }
 
-  /// Uygulamayı Tanı'dan: ana sekmenin "Vakitler" görünümüne dönülür, üstteki
-  /// sayfalar kapandıktan sonra tur yeniden başlar (izinler yeniden sorulmaz:
-  /// main.dart)
   Future<void> _replayTour() async {
     if (!_showTab(MainTab.home)) return;
     HomeView.openTimesTab();
@@ -269,23 +262,19 @@ class _MainWrapperState extends State<MainWrapper> with WidgetsBindingObserver {
     if (mounted && !_isTourRunning()) _startTour();
   }
 
-  /// Turu ekranda olan hedeflerle başlatır (5.x'te eksik hedef turu erken
-  /// bitirir; günün ayeti/hadisi yüklenmediyse o adım atlanır)
   bool _startTour() {
     try {
       final view = ShowcaseView.get();
       final keys = [
         homeLangKey,
-        homeTrackerKey,
-        homeStoryKey,
         homeAlarmsKey,
-        quranKey,
-        qiblaKey,
-        zikirmatikKey,
         toolsKey,
       ].where(view.isTargetRendered).toList();
       if (keys.isEmpty) return false;
-      view.addOnFinishCallback(_logTourFinished);
+      if (!_tourFinishRegistered) {
+        view.addOnFinishCallback(_logTourFinished);
+        _tourFinishRegistered = true;
+      }
       view.startShowCase(keys);
       return true;
     } catch (e) {
@@ -294,7 +283,6 @@ class _MainWrapperState extends State<MainWrapper> with WidgetsBindingObserver {
     }
   }
 
-  // Tur sonuna kadar gidildi (eksik hedefle erken biten tur dahil)
   static void _logTourFinished() => AppAnalytics.logEvent(name: 'tur_bitti');
 
   @override
@@ -314,7 +302,6 @@ class _MainWrapperState extends State<MainWrapper> with WidgetsBindingObserver {
     if (!_visited.contains(index)) return const SizedBox.shrink();
     return switch (MainTab.values[index]) {
       MainTab.home => const HomeView(),
-      // Sekme: banner alt menüde (tek banner); sure okuyucu üstüne açılır
       MainTab.quran => const QuranView(asTab: true),
       MainTab.qibla => const QiblaView(),
       MainTab.zikir => const ZikirView(),
@@ -327,7 +314,6 @@ class _MainWrapperState extends State<MainWrapper> with WidgetsBindingObserver {
     final loc = AppLocalizations.of(context)!;
     final viewModel = context.watch<HomeViewModel>();
 
-    // Yükleme bitince tur bir kez denenir
     if (!viewModel.isLoading && !_isTutorialChecked) {
       _isTutorialChecked = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -347,11 +333,7 @@ class _MainWrapperState extends State<MainWrapper> with WidgetsBindingObserver {
           NavigationBar(
             selectedIndex: _currentIndex,
             onDestinationSelected: (int index) {
-              if (_currentIndex == index) return;
-              setState(() {
-                _visited.add(index);
-                _currentIndex = index;
-              });
+              _showTab(MainTab.values[index]);
             },
             destinations: [
               NavigationDestination(

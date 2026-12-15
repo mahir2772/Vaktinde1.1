@@ -4,6 +4,7 @@ import 'package:ezan_saati/core/ui/ui.dart';
 import 'package:ezan_saati/data/models/prayer_times_model.dart';
 import 'package:ezan_saati/data/services/dini_gunler_service.dart';
 import 'package:ezan_saati/data/services/quran_service.dart';
+import 'package:ezan_saati/features/app_guide/view/app_guide_view.dart';
 import 'package:ezan_saati/features/app_guide/whats_new.dart';
 import 'package:ezan_saati/features/common/ad_consent.dart';
 import 'package:ezan_saati/features/common/ad_helper.dart';
@@ -30,12 +31,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:showcaseview/showcaseview.dart';
-
-// Uygulama düzeyi: açılış sırası (tur / izin / pil) ve ilk açılış hunisi
-// olayları, reklam rızası (UMP),
-// Ayarlar > Gizlilik ve Reklamlar'daki reklam gizlilik satırı, Ayarlar >
-// Bildirim Ayarları'ndan Alarmlar sekmesi, fotoğraf üstünde bölüm başlığı,
-// alt menü (5 sekme, Kur'an sekmesi, tanıtım turu) ve etiketleri.
 
 class _FakeHomeViewModel extends HomeViewModel {
   int batteryRequests = 0;
@@ -80,20 +75,15 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
-  // Ana ekranın "Bugün için" kartı uygulama boyu önbelleklenen dosyaları okur:
-  // gerçek zaman bölgesinde dolsunlar (sahte zamanda oluşan Future sonraki
-  // testlerde hiç tamamlanmaz)
   setUpAll(() async {
     await rootBundle.loadString(QuranService.surahsAsset);
     await DiniGunlerService.loadResmiGunler();
   });
 
-  // UMP sahte yanıtları
   var umpCanRequestAds = true;
-  var umpPrivacyStatus = 1; // 1 = gerekli
+  var umpPrivacyStatus = 1;
   final umpCalls = <String>[];
   var umpFails = false;
-  // Konum izni: 0 = reddedildi, 2 = kullanırken
   var locationPermission = 0;
   var locationRequests = 0;
 
@@ -106,8 +96,6 @@ void main() {
     AdConsent.debugReset();
     debugResetPermissionPriming();
     umpFails = false;
-    // UMP kanalı özel codec kullanır (istek parametreleri); sadece yöntem adı
-    // okunur, yanıtlar (bool/int/null) standart codec ile aynı kodlanır
     messenger.setMockMessageHandler(_umpChannel, (message) async {
       final method =
           const StandardMessageCodec().readValue(ReadBuffer(message!))
@@ -135,7 +123,6 @@ void main() {
           return null;
       }
     });
-    // Reklam SDK'sı ve diğer eklentiler: "başarılı, null"
     messenger.setMockMessageHandler(
       'plugins.flutter.io/google_mobile_ads',
       (message) async =>
@@ -209,7 +196,7 @@ void main() {
 
         var calls = 0;
         AdConsent.whenAdsStarted(() => calls++);
-        expect(calls, 0); // sonsuz döngü yok, bekler
+        expect(calls, 0);
 
         umpCanRequestAds = true;
         await AdConsent.showPrivacyOptions();
@@ -288,20 +275,33 @@ void main() {
   group('Açılış sırası', () {
     final loc = lookupAppLocalizations(const Locale('tr'));
 
-    testWidgets('ilk açılış: tur başlar, izin penceresi turla çakışmaz', (
-      tester,
-    ) async {
-      final vm = await pumpApp(tester, mainWrapper());
-      expect(find.text(loc.showcaseLanguage), findsOneWidget);
-      expect(find.text(loc.permissionPrimingTitle), findsNothing);
-      expect(vm.batteryRequests, 0);
-      // Takip satırı kaydı yeniden okur (reload): değer depodan okunur
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.reload();
-      expect(prefs.getBool(tourSeenKey), isFalse);
-      expect(prefs.getBool(permissionsPrimedKey), isNull);
-      await finish(tester);
-    });
+    testWidgets(
+      'ilk açılış: zorunlu tur başlamaz, önce vakitler görünür; kısa bekleme sonrası izin penceresi açılır',
+      (tester) async {
+        final vm = await pumpApp(tester, mainWrapper());
+        expect(find.text(loc.showcaseLanguage), findsNothing);
+        expect(find.text(loc.permissionPrimingTitle), findsNothing);
+        expect(vm.batteryRequests, 0);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.reload();
+        expect(prefs.getBool(tourSeenKey), isFalse);
+        expect(prefs.getBool(permissionsPrimedKey), isNull);
+
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text(loc.permissionPrimingTitle), findsOneWidget);
+        await tester.tap(find.text(loc.notNow));
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text(loc.permissionPrimingTitle), findsNothing);
+        expect(locationRequests, 0);
+        await prefs.reload();
+        expect(prefs.getBool(permissionsPrimedKey), isTrue);
+        await finish(tester);
+      },
+    );
 
     testWidgets(
       'tur yarıda kaldıysa sonraki açılışta izinler bir kez sorulur, sonra pil',
@@ -313,8 +313,8 @@ void main() {
         );
         expect(find.text(loc.showcaseLanguage), findsNothing);
         expect(find.text(loc.permissionPrimingTitle), findsOneWidget);
-        expect(locationRequests, 0); // sistem penceresi açıklamadan sonra
-        expect(vm.batteryRequests, 0); // pencereler üst üste binmez
+        expect(locationRequests, 0);
+        expect(vm.batteryRequests, 0);
 
         await tester.tap(find.text(loc.continueAction));
         for (var i = 0; i < 5; i++) {
@@ -327,7 +327,6 @@ void main() {
         await prefs.reload();
         expect(prefs.getBool(permissionsPrimedKey), isTrue);
 
-        // Aynı oturumda ikinci kez gösterilmez
         final context = tester.element(find.byType(MainWrapper));
         await primePermissionsIfNeeded(context);
         await tester.pump();
@@ -373,58 +372,64 @@ void main() {
         mainWrapper(),
         prefs: {tourSeenKey: false},
       );
-      locationPermission = 2; // pencerede izin verildi
+      locationPermission = 2;
       await tester.tap(find.text(loc.continueAction));
       for (var i = 0; i < 5; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
-      expect(vm.refreshedLocation, isFalse); // şehir: Ankara (elle)
+      expect(vm.refreshedLocation, isFalse);
       await finish(tester);
     });
 
-    testWidgets('ilk açılış hunisi: dil → tur başladı/bitti → izin sonucu; her '
-        'olay bir kez, konum/vakit yok', (tester) async {
-      final events = <(String, Map<String, Object>?)>[];
-      final originalSink = AppAnalytics.sink;
-      AppAnalytics.sink = (name, parameters) async =>
-          events.add((name, parameters));
-      addTearDown(() => AppAnalytics.sink = originalSink);
-      Future<void> settle() async {
-        for (var i = 0; i < 10; i++) {
-          await tester.pump(const Duration(milliseconds: 100));
+    testWidgets(
+      'ilk açılış hunisi: dil → ilk vakit → izin akışı → izin sonucu; her olay bir kez, konum/vakit yok',
+      (tester) async {
+        final events = <(String, Map<String, Object>?)>[];
+        final originalSink = AppAnalytics.sink;
+        AppAnalytics.sink = (name, parameters) async =>
+            events.add((name, parameters));
+        addTearDown(() => AppAnalytics.sink = originalSink);
+        Future<void> settle() async {
+          for (var i = 0; i < 10; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
         }
-      }
 
-      await pumpApp(tester, const OnboardingLanguageView());
-      await tester.tap(find.text('Türkçe'));
-      await settle();
-      expect(events.map((e) => e.$1), ['dil_secildi', 'tur_basladi']);
-
-      final view = ShowcaseView.get();
-      for (var i = 0; i < 10 && view.isShowcaseRunning; i++) {
-        view.next();
+        await pumpApp(tester, const OnboardingLanguageView());
+        await tester.tap(find.text('Türkçe'));
         await settle();
-      }
-      // Tur bitince izin akışı (bildirim sonucu sadece Android'de)
-      await tester.tap(find.text(loc.continueAction));
-      await settle();
-      expect(events.map((e) => e.$1), [
-        'dil_secildi',
-        'tur_basladi',
-        'tur_bitti',
-        'konum_izni',
-      ]);
-      expect(events.last.$2, {'sonuc': 'reddedildi'});
-      for (final (_, parameters) in events.take(3)) {
-        expect(parameters, isNull);
-      }
+        await settle();
 
-      // İzin akışı tamamlandı: sonuç yeniden gönderilmez
-      await primePermissionsIfNeeded(tester.element(find.byType(MainWrapper)));
-      await settle();
-      expect(events, hasLength(4));
-      await finish(tester);
-    });
+        await tester.tap(find.text(loc.continueAction));
+        await settle();
+
+        expect(
+          events.any(
+            (e) => e.$1 == 'ozellik_acildi' && e.$2?['ekran'] == 'home',
+          ),
+          isTrue,
+        );
+        final funnel = events.where((e) => e.$1 != 'ozellik_acildi').toList();
+        expect(funnel.map((e) => e.$1), [
+          'dil_secildi',
+          'ilk_vakit_goruldu',
+          'izin_akisi',
+          'konum_izni',
+        ]);
+        expect(funnel[0].$2, isNull);
+        expect(funnel[1].$2, isNull);
+        expect(funnel[2].$2, {'sonuc': 'basladi'});
+        expect(funnel[3].$2, {'sonuc': 'reddedildi'});
+
+        final countBefore = events.length;
+        await primePermissionsIfNeeded(
+          tester.element(find.byType(MainWrapper)),
+        );
+        await settle();
+        expect(events, hasLength(countBefore));
+        await finish(tester);
+      },
+    );
   });
 
   testWidgets('ilk açılış test ezanı önerisi: "Şimdi değil" kurmaz, '
@@ -469,7 +474,6 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pump(const Duration(milliseconds: 300));
-        // Satırın alt yazısı ayarın orada olduğunu söyler
         expect(
           find.text(required ? loc.privacyAdsConsentSub : loc.privacyAdsSub),
           findsOneWidget,
@@ -606,13 +610,9 @@ void main() {
 
   group('Alt menü: 5 sekme', () {
     setUpAll(() async {
-      // Kur'an sekmesi listeyi rootBundle'dan okur: önbellek gerçek zaman
-      // bölgesinde dolsun (sahte zamanda bekleyen Future kalmasın)
       await rootBundle.loadString(QuranService.surahsAsset);
     });
 
-    // Sekmelerin diğer eklentileri (zikir sesi, ekran açık, titreşim):
-    // "başarılı, null"
     setUp(() {
       messenger.allMessagesHandler = (channel, handler, message) {
         if (handler != null) return handler(message);
@@ -646,149 +646,146 @@ void main() {
     int selected(WidgetTester tester) =>
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
 
-    testWidgets("Ana Sayfa · Kur'an · Kıble · Zikir · Araçlar; sekmeler ilk "
-        "ziyarette kurulur, Kur'an listesi açılır, sekme geçişinde reklam yok", (
-      tester,
-    ) async {
-      final loc = lookupAppLocalizations(const Locale('tr'));
-      await pumpApp(
-        tester,
-        mainWrapper(),
-        prefs: {
-          tourSeenKey: false,
-          permissionsPrimedKey: true,
-          WhatsNew.seenKey: WhatsNew.version,
-        },
-      );
-      final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-      expect(bar.destinations, hasLength(MainTab.values.length));
-      expect(MainTab.values.length, 5);
-      final labels = [
-        loc.navPrayer,
-        loc.navQuran,
-        loc.navQibla,
-        loc.navZikir,
-        loc.navTools,
-      ];
-      final xs = [for (final l in labels) tester.getCenter(find.text(l)).dx];
-      expect(xs, orderedEquals([...xs]..sort()));
-      expect(selected(tester), MainTab.home.index);
-      // Açılışta sadece ana sayfa kurulur (pusula/konum ve Kur'an listesi yok)
-      for (final type in [QuranView, QiblaView, ZikirView, ToolsView]) {
-        expect(find.byType(type, skipOffstage: false), findsNothing);
-      }
-      final banners = find
-          .byType(AdBannerWidget, skipOffstage: false)
-          .evaluate()
-          .length;
-      final ads = AdHelper.instance.debugShowRequests;
+    testWidgets(
+      "Ana Sayfa · Kur'an · Kıble · Zikir · Araçlar; sekmeler ilk "
+      "ziyarette kurulur, Kur'an listesi açılır, sekme geçişinde reklam yok",
+      (tester) async {
+        final loc = lookupAppLocalizations(const Locale('tr'));
+        await pumpApp(
+          tester,
+          mainWrapper(),
+          prefs: {
+            tourSeenKey: false,
+            permissionsPrimedKey: true,
+            WhatsNew.seenKey: WhatsNew.version,
+          },
+        );
+        final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+        expect(bar.destinations, hasLength(MainTab.values.length));
+        expect(MainTab.values.length, 5);
+        final labels = [
+          loc.navPrayer,
+          loc.navQuran,
+          loc.navQibla,
+          loc.navZikir,
+          loc.navTools,
+        ];
+        final xs = [for (final l in labels) tester.getCenter(find.text(l)).dx];
+        expect(xs, orderedEquals([...xs]..sort()));
+        expect(selected(tester), MainTab.home.index);
+        for (final type in [QuranView, QiblaView, ZikirView, ToolsView]) {
+          expect(find.byType(type, skipOffstage: false), findsNothing);
+        }
+        final banners = find
+            .byType(AdBannerWidget, skipOffstage: false)
+            .evaluate()
+            .length;
+        final ads = AdHelper.instance.debugShowRequests;
 
-      await tester.tap(find.text(loc.navQuran));
-      await settle(tester);
-      expect(selected(tester), MainTab.quran.index);
-      expect(find.byType(QuranView), findsOneWidget);
-      expect(find.text(loc.quranTitle), findsOneWidget);
-      expect(find.text('Fâtiha'), findsOneWidget);
-      // Tek banner (alt menünün): Kur'an sekmesi kendi banner'ını eklemez
-      expect(
-        find.descendant(
-          of: find.byType(QuranView),
-          matching: find.byType(AdBannerWidget, skipOffstage: false),
-        ),
-        findsNothing,
-      );
-      expect(
-        find.byType(AdBannerWidget, skipOffstage: false).evaluate().length,
-        banners,
-      );
-      expect(
-        tester
-            .widgetList<AdBannerWidget>(
-              find.byType(AdBannerWidget, skipOffstage: false),
-            )
-            .map((b) => b.adUnitId),
-        contains(AdIds.mainBanner),
-      );
-
-      // Sekmeler arasında gezinmek reklam göstermez; durum korunur
-      for (final (label, tab) in [
-        (loc.navQibla, MainTab.qibla),
-        (loc.navZikir, MainTab.zikir),
-        (loc.navTools, MainTab.tools),
-        (loc.navPrayer, MainTab.home),
-        (loc.navQuran, MainTab.quran),
-      ]) {
-        await tester.tap(find.text(label));
+        await tester.tap(find.text(loc.navQuran));
         await settle(tester);
-        expect(selected(tester), tab.index);
-      }
-      expect(AdHelper.instance.debugShowRequests, ads);
-      expect(find.byType(QuranView, skipOffstage: false), findsOneWidget);
+        expect(selected(tester), MainTab.quran.index);
+        expect(find.byType(QuranView), findsOneWidget);
+        expect(find.text(loc.quranTitle), findsOneWidget);
+        expect(find.text('Fâtiha'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(QuranView),
+            matching: find.byType(AdBannerWidget, skipOffstage: false),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.byType(AdBannerWidget, skipOffstage: false).evaluate().length,
+          banners,
+        );
+        expect(
+          tester
+              .widgetList<AdBannerWidget>(
+                find.byType(AdBannerWidget, skipOffstage: false),
+              )
+              .map((b) => b.adUnitId),
+          contains(AdIds.mainBanner),
+        );
 
-      // Sure okuyucu alt menünün üstüne açılır (reklamsız)
-      await tester.tap(find.text('Fâtiha'));
-      await settle(tester);
-      expect(find.byType(SurahReaderView), findsOneWidget);
-      expect(find.byType(NavigationBar), findsNothing);
-      expect(AdHelper.instance.debugShowRequests, ads);
-      expect(tester.takeException(), isNull);
-      await finish(tester);
-    });
+        for (final (label, tab) in [
+          (loc.navQibla, MainTab.qibla),
+          (loc.navZikir, MainTab.zikir),
+          (loc.navTools, MainTab.tools),
+          (loc.navPrayer, MainTab.home),
+          (loc.navQuran, MainTab.quran),
+        ]) {
+          await tester.tap(find.text(label));
+          await settle(tester);
+          expect(selected(tester), tab.index);
+        }
+        expect(AdHelper.instance.debugShowRequests, ads);
+        expect(find.byType(QuranView, skipOffstage: false), findsOneWidget);
 
-    testWidgets("tanıtım turu: dil, \"Bugün\" takibi, alarmlar; alt menüde "
-        "Kur'an, Kıble, Zikir, Araçlar sırasıyla (en çok 8 adım)", (
-      tester,
-    ) async {
-      final loc = lookupAppLocalizations(const Locale('tr'));
-      await pumpApp(tester, mainWrapper());
-      final view = ShowcaseView.get();
-      expect(view.isShowcaseRunning, isTrue);
-      final seen = <GlobalKey>[];
-      for (var i = 0; i < 10 && view.isShowcaseRunning; i++) {
-        final key = view.getActiveShowcaseKey!;
-        seen.add(key);
-        final text = {
-          homeTrackerKey: loc.showcaseTracker,
-          toolsKey: loc.showcaseTools,
-        }[key];
-        if (text != null) {
-          // Hedefe kaydırma ve baloncuk animasyonu
-          for (var j = 0; j < 10; j++) {
+        await tester.tap(find.text('Fâtiha'));
+        await settle(tester);
+        expect(find.byType(SurahReaderView), findsOneWidget);
+        expect(find.byType(NavigationBar), findsNothing);
+        expect(AdHelper.instance.debugShowRequests, ads);
+        expect(tester.takeException(), isNull);
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'tanıtım turu: tekrar izle ile dil, alarmlar ve araçlar sırasıyla (kısa 3 adım, kaydırmasız)',
+      (tester) async {
+        final loc = lookupAppLocalizations(const Locale('tr'));
+        await pumpApp(
+          tester,
+          mainWrapper(),
+          prefs: {
+            tourSeenKey: false,
+            permissionsPrimedKey: true,
+            WhatsNew.seenKey: WhatsNew.version,
+          },
+        );
+        tester
+            .state<NavigatorState>(find.byType(Navigator).first)
+            .push(
+              MaterialPageRoute<void>(builder: (_) => const AppGuideView()),
+            );
+        await settle(tester);
+        await tester.tap(find.text(loc.appGuideReplayTour));
+        await settle(tester);
+
+        final view = ShowcaseView.get();
+        expect(view.isShowcaseRunning, isTrue);
+        final seen = <GlobalKey>[];
+        for (var i = 0; i < 10 && view.isShowcaseRunning; i++) {
+          final key = view.getActiveShowcaseKey!;
+          seen.add(key);
+          final text = {
+            homeLangKey: loc.showcaseLanguage,
+            homeAlarmsKey: loc.showcaseAlarms,
+            toolsKey: loc.showcaseTools,
+          }[key];
+          if (text != null) {
+            for (var j = 0; j < 10; j++) {
+              await tester.pump(const Duration(milliseconds: 100));
+            }
+            expect(find.text(text), findsOneWidget);
+          }
+          view.next();
+          for (var j = 0; j < 5; j++) {
             await tester.pump(const Duration(milliseconds: 100));
           }
-          expect(find.text(text), findsOneWidget);
         }
-        view.next();
-        for (var j = 0; j < 5; j++) {
-          await tester.pump(const Duration(milliseconds: 100));
-        }
-      }
-      expect(seen.first, homeLangKey);
-      // Günün ayeti yüklenmediyse o adım atlanır, tur bitmez
-      expect(seen, isNot(contains(homeStoryKey)));
-      expect(
-        seen,
-        containsAllInOrder([
-          homeLangKey,
-          homeTrackerKey,
-          homeAlarmsKey,
-          quranKey,
-          qiblaKey,
-          zikirmatikKey,
-          toolsKey,
-        ]),
-      );
-      expect(seen.last, toolsKey);
-      expect(seen.length, lessThanOrEqualTo(8));
-      await finish(tester);
-    });
+        expect(seen, [homeLangKey, homeAlarmsKey, toolsKey]);
+        await finish(tester);
+      },
+    );
   });
 
   group('Alt menü etiketleri tek satır', () {
     for (final lang in ['tr', 'en', 'de', 'fr', 'ar']) {
       testWidgets('$lang 320dp %130', (tester) async {
         final loc = lookupAppLocalizations(Locale(lang));
-        // 5 sekme: Ana Sayfa · Kur'an · Kıble · Zikir · Araçlar
         final labels = [
           loc.navPrayer,
           loc.navQuran,
@@ -818,7 +815,6 @@ void main() {
         final heights = {
           for (final label in labels) tester.getSize(find.text(label)).height,
         };
-        // Hepsi aynı (tek satır) yükseklikte: ikonlar hizalı
         expect(heights, hasLength(1));
         expect(heights.single, lessThan(13 * 1.3 * 1.6));
         await finish(tester);

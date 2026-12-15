@@ -1,8 +1,3 @@
-// Özellik keşfi: bağlamsal ipuçları (kurulum başına bir kez, aynı anda tek,
-// açılış pencerelerinden sonra), "Yenilikler" (güncellemede bir kez, yeni
-// kurulumda yok; satırlar ilgili ekranı açar), "Uygulamayı Tanı" (Ayarlar
-// satırı, satırların açtığı ekranlar, turu tekrar izle) ve 320dp %130 yazıda
-// tr/de/ar taşma.
 import 'package:ezan_saati/core/ui/ui.dart';
 import 'package:ezan_saati/data/models/prayer_times_model.dart';
 import 'package:ezan_saati/data/services/dini_gunler_service.dart';
@@ -36,11 +31,11 @@ import 'package:ezan_saati/features/religious_days/view/religious_days_view.dart
 import 'package:ezan_saati/features/settings/view/notification_settings_view.dart';
 import 'package:ezan_saati/features/settings/view/settings_view.dart';
 import 'package:ezan_saati/features/settings/view/time_adjust_view.dart';
+import 'package:ezan_saati/features/stories/view/stories_view.dart';
 import 'package:ezan_saati/features/zakat/view/zakat_view.dart';
 import 'package:ezan_saati/features/zikirmatik/view/zikir_view.dart';
 import 'package:ezan_saati/features/zikirmatik/view_model/zikir_view_model.dart';
 import 'package:ezan_saati/l10n/app_localizations.dart';
-import 'package:ezan_saati/features/stories/view/stories_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,7 +69,7 @@ class _FakeHomeViewModel extends HomeViewModel {
   Future<void> requestBatteryOptimizationOnce() async {}
 }
 
-void main() {
+Future<void> main() async {
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -86,8 +81,6 @@ void main() {
   final pinRequests = <MethodCall>[];
   final launches = <MethodCall>[];
 
-  // Uygulama boyu önbelleklenen Future'lar gerçek zaman bölgesinde dolsun
-  // (sahte zamanda oluşanlar sonraki testlerde tamamlanmaz)
   setUpAll(() async {
     await rootBundle.loadString(QuranService.surahsAsset);
     await DiniGunlerService.loadResmiGunler();
@@ -122,7 +115,6 @@ void main() {
       launches.add(call);
       return true;
     });
-    // Diğer eklentiler (reklam, cihaz kanalı, titreşim): "başarılı, null"
     messenger.allMessagesHandler = (channel, handler, message) {
       if (handler != null) return handler(message);
       if (channel.startsWith('flutter/')) {
@@ -210,14 +202,12 @@ void main() {
     builder: (context) => const MainWrapper(),
   );
 
-  /// Listede öğeye kaydırır ve tamamen görünür yapar (dokunuş ıskalamasın)
   Future<void> reveal(
     WidgetTester tester,
     Finder finder, {
     Finder? scrollable,
   }) async {
     final scroll = scrollable ?? find.byType(Scrollable).first;
-    // Henüz kurulmadıysa baştan aşağı aranır
     if (finder.evaluate().isEmpty) {
       await tester.drag(scroll, const Offset(0, 20000));
       await tester.pump(const Duration(milliseconds: 300));
@@ -320,7 +310,6 @@ void main() {
       );
       expect(find.text('Koşullu'), findsNothing);
       expect(find.text('Eylemli'), findsOneWidget);
-      // TalkBack: düğmeler adlarıyla okunur
       expect(find.bySemanticsLabel(tr.tipGotIt), findsOneWidget);
       await tester.tap(find.text('Ekle'));
       await tester.pump();
@@ -359,7 +348,6 @@ void main() {
       tester,
     ) async {
       await pumpApp(tester, const PrayerTrackerView());
-      // "Takip" sekmesinin listesi (sekmeler yatay kaydırılır)
       await reveal(
         tester,
         find.text(tr.tipTracker),
@@ -380,7 +368,6 @@ void main() {
 
       await pumpApp(tester, const ZikirView(), prefs: prefs);
       expect(find.text(tr.tipZikir), findsOneWidget);
-      // Bir önceki ekranın ipucu bir daha çıkmaz
       expect(find.text(tr.tipTracker), findsNothing);
       expect(tester.takeException(), isNull);
       await finish(tester);
@@ -447,15 +434,23 @@ void main() {
   });
 
   group('Yenilikler', () {
-
-    testWidgets('yeni kurulum: tur başlar, Yenilikler çıkmaz; bu sürümün '
-        'listesi görüldü sayılır', (tester) async {
-      await pumpApp(tester, mainWrapper());
-      expect(ShowcaseView.get().isShowcaseRunning, isTrue);
-      expect(find.text(tr.whatsNewTitle), findsNothing);
-      expect((await savedPrefs())[WhatsNew.seenKey], WhatsNew.version);
-      await finish(tester);
-    });
+    testWidgets(
+      'yeni kurulum: zorunlu tur başlamaz, Yenilikler çıkmaz; bu sürümün listesi görüldü sayılır',
+      (tester) async {
+        await pumpApp(tester, mainWrapper());
+        expect(ShowcaseView.get().isShowcaseRunning, isFalse);
+        expect(find.text(tr.whatsNewTitle), findsNothing);
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text(tr.permissionPrimingTitle), findsOneWidget);
+        await tester.tap(find.text(tr.notNow));
+        await settle(tester);
+        expect(find.text(tr.whatsNewTitle), findsNothing);
+        expect((await savedPrefs())[WhatsNew.seenKey], WhatsNew.version);
+        await finish(tester);
+      },
+    );
 
     testWidgets('güncelleme: açılış akışından sonra bir kez; kapanınca bir '
         'daha çıkmaz, eski listeyi görene yenisi çıkar', (tester) async {
@@ -583,7 +578,6 @@ void main() {
       ]) {
         await tapRow(title);
         expect(find.byType(type), findsOneWidget, reason: title);
-        // Kaza Takibi satırı takip ekranını "Kaza" sekmesinde açar
         if (title == tr.missedPrayersTitle) {
           expect(find.text(tr.missedPrayersInfo), findsOneWidget);
         } else if (title == tr.trackerTitle) {
@@ -628,7 +622,6 @@ void main() {
       navigator(tester).pop();
       await settle(tester);
 
-      // Başlatıcı desteklemiyorsa nasıl ekleneceği yazılır
       pinSupported = false;
       await tapRow(tr.addWidgetTitle);
       expect(find.text(tr.guideWidgets), findsNWidgets(2));
@@ -654,7 +647,6 @@ void main() {
       );
       final view = ShowcaseView.get();
       expect(view.isShowcaseRunning, isFalse);
-      // Alarmlar görünümü ve Araçlar sekmesindeyken Ayarlar > Uygulamayı Tanı
       HomeView.openAlarmsTab();
       await settle(tester);
       await tester.tap(find.text(tr.navTools));
@@ -684,6 +676,8 @@ void main() {
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
         MainTab.home.index,
       );
+      expect(find.byType(AlarmSettingsList), findsNothing);
+      expect(find.text('Ankara / Çankaya'), findsOneWidget);
       expect(view.isShowcaseRunning, isTrue);
       final seen = <GlobalKey>[];
       for (var i = 0; i < 10 && view.isShowcaseRunning; i++) {
@@ -693,14 +687,15 @@ void main() {
           await tester.pump(const Duration(milliseconds: 100));
         }
       }
-      expect(seen.first, homeLangKey);
-      expect(seen, contains(homeTrackerKey)); // "Vakitler" görünümüne dönüldü
-      expect(seen.last, toolsKey);
+      expect(seen, [homeLangKey, homeAlarmsKey, toolsKey]);
       await settle(tester);
       expect(find.text(tr.permissionPrimingTitle), findsNothing);
       await finish(tester);
     });
   });
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.reload();
+  expect(prefs.getInt(UsageReviewPrompt.countKey), 3);
 
   group('320dp %130 yazı, taşma yok', () {
     for (final lang in ['tr', 'de', 'ar']) {
@@ -717,7 +712,6 @@ void main() {
           textScale: 1.3,
         );
         expect(tester.takeException(), isNull);
-        // Arapçada sağdan sola
         expect(
           Directionality.of(tester.element(find.text(loc.appGuideReplayTour))),
           lang == 'ar' ? TextDirection.rtl : TextDirection.ltr,
@@ -772,7 +766,6 @@ void main() {
   });
 }
 
-/// Varlık yüklemeleri (gerçek zaman) ve geçiş animasyonları
 Future<void> settle(WidgetTester tester) async {
   for (var round = 0; round < 2; round++) {
     await tester.runAsync(

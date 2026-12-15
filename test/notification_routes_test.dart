@@ -1,10 +1,3 @@
-// Bildirimden uygulama içi yönlendirme: 'open|<hedef>' gövdenin yükünde ya da
-// uygulamayı açan düğmenin kimliğinde; "Kıldım" yükü, "Kıldım" ve "Durdur"
-// eylemleri yönlendirme değildir. Uygulamayı açan bildirim süreç başına bir
-// kez okunur, açık uygulamadaki dokunuş initialize işleyicisine gelir.
-// MainWrapper hedefi açılış akışından sonra (tur ve Yenilikler kapanınca)
-// açar: Cuma mesajları, Dini Günler, Kur'an okuyucusunda sure, hatim okuması,
-// namaz takibi; geçiş reklamı yok.
 import 'dart:convert';
 
 import 'package:ezan_saati/core/notification_routes.dart';
@@ -110,7 +103,6 @@ void main() {
         ),
         'surah:18',
       );
-      // Cuma bildiriminin kendisi
       final friday = PrayerRefreshService.buildFridayPlan(
         now: DateTime(2026, 10, 14, 12),
         loc: tr,
@@ -191,7 +183,6 @@ void main() {
       );
     });
 
-    // Süreç başına bir kez okunur: bu dosyada init'i ilk çağıran test
     test('uygulamayı bildirim açtıysa hedef bir kez okunur', () async {
       launch = {
         'notificationLaunchedApp': true,
@@ -207,7 +198,6 @@ void main() {
       expect(launchReads, 1);
       expect(NotificationRoutes.pending.value, 'friday');
 
-      // Sonraki init (başka hizmet nesnesi) aynı bildirimi yeniden açmaz
       NotificationRoutes.pending.value = null;
       await NotificationService().init();
       expect(launchReads, 1);
@@ -245,8 +235,6 @@ void main() {
   });
 
   group('MainWrapper', () {
-    // Uygulama boyu önbelleklenen Future'lar gerçek zaman bölgesinde dolsun
-    // (sahte zamanda oluşanlar sonraki testlerde tamamlanmaz)
     setUpAll(() async {
       await rootBundle.loadString(QuranService.surahsAsset);
       await DiniGunlerService.loadResmiGunler();
@@ -257,7 +245,6 @@ void main() {
       FeatureTip.debugReset();
       AdConsent.debugReset();
       debugResetPermissionPriming();
-      // Eklentiler (reklam, bildirim, cihaz kanalı): "başarılı, null"
       messenger.allMessagesHandler = (channel, handler, message) {
         if (handler != null) return handler(message);
         if (channel.startsWith('flutter/')) {
@@ -276,8 +263,6 @@ void main() {
 
     tearDown(() => messenger.allMessagesHandler = null);
 
-    // Açılış akışı beklemeden biter (tur görülmüş, izinler tamam, Yenilikler
-    // görülmüş)
     const returning = <String, Object>{
       tourSeenKey: false,
       permissionsPrimedKey: true,
@@ -394,25 +379,24 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('tanıtım turu sürerken beklenir, tur bitince açılır', (
-      tester,
-    ) async {
-      await pumpApp(tester, prefs: const {});
-      final tour = ShowcaseView.get();
-      expect(tour.isShowcaseRunning, isTrue);
-      NotificationRoutes.pending.value = 'friday';
-      await settle(tester);
-      expect(find.byType(FridayMessagesView), findsNothing);
-
-      for (var i = 0; i < 10 && tour.isShowcaseRunning; i++) {
-        tour.next();
+    testWidgets(
+      'ilk açılış izin penceresi açıkken beklenir, kapanınca açılır',
+      (tester) async {
+        await pumpApp(tester, prefs: const {});
+        await tester.pump(const Duration(milliseconds: 500));
         await settle(tester);
-      }
-      expect(tour.isShowcaseRunning, isFalse);
-      await settle(tester); // saniyede bir yeniden denenir
-      expect(find.byType(FridayMessagesView), findsOneWidget);
-      await finish(tester);
-    });
+        expect(find.text(tr.permissionPrimingTitle), findsOneWidget);
+        NotificationRoutes.pending.value = 'friday';
+        await settle(tester);
+        expect(find.byType(FridayMessagesView), findsNothing);
+
+        await tester.tap(find.text(tr.notNow));
+        await settle(tester);
+        await settle(tester);
+        expect(find.byType(FridayMessagesView), findsOneWidget);
+        await finish(tester);
+      },
+    );
 
     testWidgets('açık uygulamada dokunuş hemen açar: Kehf okuyucuda (kaldığın '
         'yer saklanmaz); bilinmeyen hedef yok sayılır', (tester) async {
@@ -458,7 +442,6 @@ void main() {
         tester,
         prefs: {
           ...returning,
-          // 21. sayfa bitti: 22. sayfa Bakara 142'de başlar (2. cüz başı)
           HatimService.planKey: jsonEncode({
             'start': PrayerTracker.dateKey(today),
             'target': PrayerTracker.dateKey(PrayerTracker.addDays(today, 29)),
@@ -468,11 +451,8 @@ void main() {
         },
       );
 
-      // Sayfa tablosu önbelleği gerçek zamanda dolsun (sahte zamanda
-      // bekleyen Future kalmasın)
       await tester.runAsync(HatimService.loadPages);
       NotificationRoutes.pending.value = NotificationRoutes.hatim;
-      // Plan, sayfa tablosu ve sure listesi okunur, okuyucu açılır
       await settle(tester);
       await settle(tester);
       final reader = tester.widget<SurahReaderView>(
@@ -481,7 +461,6 @@ void main() {
       expect((reader.surah.number, reader.initialAyah), (2, 142));
       expect(reader.hatim, isTrue);
       expect(NotificationRoutes.pending.value, isNull);
-      // Okuyucu Kur'an sekmesinin üstünde (geri = sure listesi)
       final nav = find.byType(NavigationBar, skipOffstage: false);
       expect(
         tester.widget<NavigationBar>(nav).selectedIndex,

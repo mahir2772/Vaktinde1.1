@@ -302,7 +302,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get prayerSilencePermissionBanner =>
-      'Erteilen Sie den Android-Zugriff auf „Bitte nicht stören“, damit das Telefon im Gebet stummgeschaltet werden kann.';
+      'Diese Berechtigung wird nur genutzt, um das Telefon während der Gebetszeiten stummzuschalten und danach wiederherzustellen. Wählen Sie Vaktinde in der Liste aus.';
 
   @override
   String get prayerSilenceGrantAccess => 'Zugriff erlauben';

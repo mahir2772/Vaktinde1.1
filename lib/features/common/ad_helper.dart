@@ -111,10 +111,12 @@ class AdHelper {
 
   bool _waitingForConsent = false;
 
-  // Arka planda reklamı önceden yükler (rıza/SDK hazır değilse hazır olunca)
+  /// Geçiş reklamını yalnızca gösterime uygun olduğunda arka planda yükler
+  /// (ilk 24 saatte, soğuma süresinde ya da günlük sınır dolduğunda istek
+  /// atmaz; gösterilmeyecek reklamı boşuna indirmez).
   void loadInterstitialAd() {
     if (!_isSupported) return;
-    restoreLog();
+    if (_inNewUserGrace(DateTime.now())) return;
     if (!AdConsent.canRequestAds.value) {
       if (!_waitingForConsent) {
         _waitingForConsent = true;
@@ -127,6 +129,16 @@ class AdHelper {
     }
     if (_interstitialAd != null || _loading) return;
     _loading = true;
+    _loadInterstitialAfterRestore();
+  }
+
+  Future<void> _loadInterstitialAfterRestore() async {
+    await restoreLog();
+    if (!_loading) return;
+    if (!canLoadInterstitial() || _interstitialAd != null) {
+      _loading = false;
+      return;
+    }
     InterstitialAd.load(
       adUnitId: AdIds.interstitial,
       request: const AdRequest(),
@@ -140,12 +152,12 @@ class AdHelper {
             onAdDismissedFullScreenContent: (ad) {
               ad.dispose();
               _interstitialAd = null;
-              loadInterstitialAd(); // Kapanınca hemen yenisini pusuya yatır
+              // Kapanınca hemen yenisi yüklenmez: 4 dk soğuma boyunca çoğu
+              // oturum kapandığı için önceden çekilen istek boşa gider.
             },
             onAdFailedToShowFullScreenContent: (ad, error) {
               ad.dispose();
               _interstitialAd = null;
-              loadInterstitialAd();
             },
           );
         },
@@ -158,10 +170,12 @@ class AdHelper {
     );
   }
 
-  /// Uygulama açılış reklamını arka planda önceden yükler (rıza gelince)
+  /// Uygulama açılış reklamını yalnızca gösterime uygun olduğunda arka planda
+  /// yükler ("Reklamlar hakkında" görülmeden, ilk 24 saatte, 4 saatlik soğuma
+  /// sürerken veya günlük sınır dolduğunda istek atmaz).
   void loadAppOpenAd() {
     if (!_isSupported) return;
-    restoreLog();
+    if (_inNewUserGrace(DateTime.now())) return;
     if (!AdConsent.canRequestAds.value) {
       if (!_waitingAppOpenConsent) {
         _waitingAppOpenConsent = true;
@@ -174,10 +188,24 @@ class AdHelper {
     }
     if (_appOpenLoading) return;
     if (_appOpenAd != null && !_isAppOpenExpired()) return;
+    _appOpenLoading = true;
+    _loadAppOpenAfterRestore();
+  }
+
+  Future<void> _loadAppOpenAfterRestore() async {
+    await restoreLog();
+    if (!_appOpenLoading) return;
+    if (!canLoadAppOpen()) {
+      _appOpenLoading = false;
+      return;
+    }
+    if (_appOpenAd != null && !_isAppOpenExpired()) {
+      _appOpenLoading = false;
+      return;
+    }
     _appOpenAd?.dispose();
     _appOpenAd = null;
     _appOpenLoadedAt = null;
-    _appOpenLoading = true;
     AppOpenAd.load(
       adUnitId: AdIds.appOpen,
       request: const AdRequest(),
@@ -214,6 +242,26 @@ class AdHelper {
     return installed != null &&
         !t.isBefore(installed) &&
         t.difference(installed) < newUserGrace;
+  }
+
+  /// Şu an yeni bir geçiş reklamı yüklemeye değer mi: [canShowInterstitial]
+  /// sağlanmıyorsa istek atılmaz.
+  bool canLoadInterstitial([DateTime? now]) => canShowInterstitial(now);
+
+  /// Şu an yeni bir uygulama açılış reklamı yüklemeye değer mi: açıklama
+  /// görüldü, ilk 24 saat geçti, 4 saatlik soğuma bitti (soğuma sürerken
+  /// yüklemek reklam 4 saatte bayatladığı için boşa gider) ve günlük sınır
+  /// dolmadı.
+  bool canLoadAppOpen([DateTime? now]) {
+    final t = now ?? DateTime.now();
+    if (!_infoSeen || _inNewUserGrace(t)) return false;
+    final lastOpen = _lastAppOpenShowTime;
+    if (lastOpen != null &&
+        !t.isBefore(lastOpen) &&
+        t.difference(lastOpen) < appOpenCooldown) {
+      return false;
+    }
+    return !(_appOpenDay == _day(t) && _appOpenCountToday >= appOpenDailyCap);
   }
 
   /// Şu an geçiş reklamı gösterilebilir mi: kurulumdan [newUserGrace] geçti,
@@ -382,10 +430,13 @@ class AdHelper {
     _restored = false;
     _infoSeen = false;
     _interstitialAd = null;
+    _loading = false;
+    _waitingForConsent = false;
     _appOpenAd = null;
     _appOpenLoadedAt = null;
     _appOpenLoading = false;
     _appOpenShowing = false;
+    _waitingAppOpenConsent = false;
     _lastAppOpenShowTime = null;
     _appOpenDay = null;
     _appOpenCountToday = 0;
@@ -445,14 +496,14 @@ class AdHelper {
         shown.dispose();
         _appOpenAd = null;
         _appOpenLoadedAt = null;
-        loadAppOpenAd();
+        // 4 saat soğuma == 4 saat reklam ömrü: hemen yenisini yüklemek
+        // gösterilmeden bayatlamasına yol açar; sonraki uygun dönüşte yüklenir.
       },
       onAdFailedToShowFullScreenContent: (shown, error) {
         _appOpenShowing = false;
         shown.dispose();
         _appOpenAd = null;
         _appOpenLoadedAt = null;
-        loadAppOpenAd();
       },
     );
     markAppOpenShown(t);

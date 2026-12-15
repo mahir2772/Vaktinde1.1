@@ -10,15 +10,12 @@ import 'package:ezan_saati/l10n/app_localizations.dart';
 import '../../../data/services/error_reporter.dart';
 import '../../../data/services/prayer_refresh_service.dart';
 import '../../../data/services/prayer_tracker.dart';
+import '../../common/app_analytics.dart';
 import '../../home/prayer_schedule.dart';
 import '../../home/view/home_view.dart';
 import '../../home/view_model/home_view_model.dart';
 import '../notification_health.dart';
 
-/// Bildirim Kontrolü: ezanı engelleyebilecek durumlar (açık ezanlar, sıradaki kurulu
-/// ezan, bildirim ve alarm izni, ses, Rahatsız Etmeyin, pil, arka planda çalışma),
-/// üreticiye göre arka plan ayarları ve 1 dk sonra test ezanı. Her satırda en fazla
-/// bir buton; sistem ayarlarından dönünce yeniden okunur.
 class NotificationHealthView extends StatefulWidget {
   const NotificationHealthView({super.key});
 
@@ -32,12 +29,10 @@ class _NotificationHealthViewState extends State<NotificationHealthView> {
 
   bool _loaded = false;
   DeviceStatus? _device;
-  // Bekleyen bildirimler okunamadıysa "sıradaki ezan" satırı yok
   bool _nextKnown = false;
   ScheduledEzan? _next;
   DateTime? _lastRun;
   DateTime? _installedAt;
-  // Son 7 günde widget / kalıcı bildirim yenilemesi geç geldiyse ne kadar
   Duration? _refreshDelay;
   bool _testing = false;
 
@@ -45,6 +40,7 @@ class _NotificationHealthViewState extends State<NotificationHealthView> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _load);
+    unawaited(AppAnalytics.logFeatureOpen('bildirim_kontrolu'));
     _load();
   }
 
@@ -84,7 +80,6 @@ class _NotificationHealthViewState extends State<NotificationHealthView> {
     }
   }
 
-  // Bu sürümün kurulduğu ya da güncellendiği an (arka plan kaydı 1.2.0'da başladı)
   static Future<DateTime?> _readInstalledAt() async {
     try {
       final info = await PackageInfo.fromPlatform();
@@ -98,6 +93,12 @@ class _NotificationHealthViewState extends State<NotificationHealthView> {
       NotificationHealth.openSettings(target);
 
   Future<void> _reschedule() async {
+    unawaited(
+      AppAnalytics.logEvent(
+        name: 'alarm_kurulum',
+        parameters: {'tip': 'manuel'},
+      ),
+    );
     await context.read<HomeViewModel>().rescheduleAlarms();
     if (mounted) await _load();
   }
@@ -127,9 +128,14 @@ class _NotificationHealthViewState extends State<NotificationHealthView> {
       await vm.scheduleTestEzan(loc);
     } catch (e, st) {
       scheduled = false;
-      // Mesaj bildirimi beklemez
       unawaited(reportNonFatal(e, st, reason: 'test ezanı kurulamadı'));
     }
+    unawaited(
+      AppAnalytics.logEvent(
+        name: 'test_ezani',
+        parameters: {'tip': 'kontrol', 'sonuc': scheduled ? 'kuruldu' : 'hata'},
+      ),
+    );
     if (!mounted) return;
     setState(() => _testing = false);
     messenger.hideCurrentSnackBar();
@@ -162,7 +168,6 @@ class _NotificationHealthViewState extends State<NotificationHealthView> {
       installedAt: _installedAt,
       now: DateTime.now(),
     );
-    // Arka planda çalışma durmuşsa üretici adımları testten önce, uyarıyla
     final stale = background == HealthStatus.warning;
     final guide = _GuideSection(
       key: _guideKey,
@@ -198,7 +203,6 @@ class _NotificationHealthViewState extends State<NotificationHealthView> {
   ) {
     final health = vm.alarmHealth;
     final alarmStream = vm.ezanAlarmStream && vm.alarmStreamSupported;
-    // "Sessiz modda da çal" kapalıysa (ve 8.0+) sessizde/Rahatsız Etmeyin'de ipucu
     final tip = !alarmStream && vm.alarmStreamSupported
         ? ' ${loc.healthAlarmStreamTip(loc.ezanAlarmStreamTitle)}'
         : '';
@@ -265,7 +269,6 @@ class _NotificationHealthViewState extends State<NotificationHealthView> {
       );
     }
 
-    // "Alarmlar ve hatırlatıcılar" izni Android 12'de geldi
     final exactAllowed = health.exactAllowed;
     if (exactAllowed != null && (device?.sdkInt ?? 31) >= 31) {
       checks.add(
@@ -317,7 +320,6 @@ class _NotificationHealthViewState extends State<NotificationHealthView> {
         alarmStream: alarmStream,
       );
       if (dnd != null) {
-        // Tam sessizlikte alarm da çalmaz: ipucu yok
         final totalSilence =
             device.interruptionFilter == NotificationHealth.filterNone;
         checks.add(
@@ -384,7 +386,6 @@ class _NotificationHealthViewState extends State<NotificationHealthView> {
     return checks;
   }
 
-  // "Akşam 18:01"; yarınsa "(Yarın)", daha sonraysa tarih eklenir
   String _nextText(ScheduledEzan next, AppLocalizations loc) {
     final text =
         '${localizedPrayerName(next.key, loc)} '
@@ -400,7 +401,6 @@ class _NotificationHealthViewState extends State<NotificationHealthView> {
     return text;
   }
 
-  // Son koşu 24 saat içinde: bugün ya da dün
   static String _lastRunText(DateTime lastRun, AppLocalizations loc) {
     final time = formatClockTime(lastRun, loc.localeName);
     final yesterday = DateUtils.isSameDay(
@@ -413,7 +413,6 @@ class _NotificationHealthViewState extends State<NotificationHealthView> {
   }
 }
 
-/// Kontrol satırı: durum simgesi, başlık, açıklama ve (varsa) tek buton
 class _CheckTile extends StatelessWidget {
   final HealthStatus status;
   final String title;
@@ -496,8 +495,6 @@ class _CheckTile extends StatelessWidget {
   }
 }
 
-/// Üreticiye göre arka plan ayarları (2-4 adım), uygulama ayarları ve ayrıntılı
-/// rehber bağlantısı. [stale]: arka planda çalışma durmuş, başta uyarı
 class _GuideSection extends StatelessWidget {
   final PhoneVendor vendor;
   final bool stale;
@@ -602,7 +599,6 @@ class _GuideStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    // Numara yazıyla büyür (%130'da sıkışmaz)
     final badge = MediaQuery.textScalerOf(context).scale(24);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -632,7 +628,6 @@ class _GuideStep extends StatelessWidget {
   }
 }
 
-/// "1 dk sonra test ezanı": gerçek ezanla aynı ses ve ayarlarla
 class _TestSection extends StatelessWidget {
   final bool testing;
   final VoidCallback onTest;

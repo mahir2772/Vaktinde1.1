@@ -1524,5 +1524,6 @@
         }
     },
     "tipPrayerSilence": "Ne soyez plus dérangé pendant la prière : le mode En prière met votre téléphone en silencieux automatiquement.",
-    "tipPrayerSilenceAction": "Configurer"
+    "tipPrayerSilenceAction": "Configurer",
+    "prayerSilencePermissionBanner": "Cette autorisation sert uniquement à mettre le téléphone en silencieux pendant la prière puis à rétablir le son. Sélectionnez Vaktinde dans la liste."
 }

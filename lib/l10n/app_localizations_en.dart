@@ -300,7 +300,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get prayerSilencePermissionBanner =>
-      'Grant Android Do Not Disturb access so Vaktinde can silence your phone during prayer.';
+      'This permission is only used to silence your phone during prayer times and restore it afterward. Find Vaktinde in the list and allow access.';
 
   @override
   String get prayerSilenceGrantAccess => 'Grant Do Not Disturb access';

@@ -1610,5 +1610,6 @@
         }
     },
     "tipPrayerSilence": "Namazda telefonunuz çalmasın: Namazdayım, vakitlerde ve Cuma namazında telefonu otomatik sessize alır.",
-    "tipPrayerSilenceAction": "Ayarla"
+    "tipPrayerSilenceAction": "Ayarla",
+    "prayerSilencePermissionBanner": "Telefonu yalnızca namaz vakitlerinde sessize alıp süre bitince eski hâline döndürmek için bu izin gerekir. Açılan listede Vaktinde'yi bulup izin verin."
 }

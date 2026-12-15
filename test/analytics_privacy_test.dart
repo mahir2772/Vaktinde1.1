@@ -1,6 +1,3 @@
-// Analitik olaylarında konum (il/ilçe, koordinat) ve ibadet bilgisi (vakit)
-// gönderilmez; Firebase Analytics'e tek kapı AppAnalytics'tir. İlk açılış
-// hunisi olayları (dil, tur, izin sonucu): test/app_startup_test.dart.
 import 'dart:io';
 
 import 'package:ezan_saati/features/common/app_analytics.dart';
@@ -39,9 +36,8 @@ void main() {
     expect(events[1].$2, isNull);
   });
 
-  test('izinli parametreler: alarm türü ve izin sonucu', () {
-    // Yeni parametre bilinçli eklenir: konum, vakit ya da kişisel veri olamaz
-    expect(AppAnalytics.allowedParameters, {'tip', 'sonuc'});
+  test('izinli parametreler: alarm türü, izin sonucu ve ekran/adım', () {
+    expect(AppAnalytics.allowedParameters, {'tip', 'sonuc', 'ekran', 'adim'});
   });
 
   test('gönderim hatası uygulamayı etkilemez', () async {
@@ -65,7 +61,7 @@ void main() {
     addTearDown(vm.dispose);
     vm.toggleAlarm('Öğle', true, true);
     vm.toggleAlarm('Akşam', false, true);
-    vm.toggleAlarm('Akşam', false, false); // kapatma olay göndermez
+    vm.toggleAlarm('Akşam', false, false);
     await Future<void>.delayed(Duration.zero);
     expect(events.map((e) => e.$1), ['alarm_acildi', 'alarm_acildi']);
     expect(events[0].$2, {'tip': 'tam_vakit'});

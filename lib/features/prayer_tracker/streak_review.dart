@@ -10,12 +10,6 @@ import '../../data/services/prayer_tracker.dart';
 import '../../data/services/prayer_tracker_service.dart';
 import '../common/app_analytics.dart';
 
-/// Namaz takibinde 7 günlük tam seri (özel günler atlanır, takip ekranıyla aynı
-/// [PrayerTracker.streak]) uygulama içinde tamamlanınca Play'in
-/// uygulama içi değerlendirme penceresi istenir: ömür boyu en fazla bir kez
-/// ([UsageReviewPrompt] ile ortak), sadece [InAppReview.isAvailable] ise.
-/// MainWrapper açılış pencerelerinden sonra başlatır (ön plan, ana isolate);
-/// bildirimdeki "Kıldım" ayrı isolate'te çalıştığından bunu tetiklemez.
 class StreakReviewPrompt {
   StreakReviewPrompt({
     required this.todayTimes,
@@ -23,17 +17,11 @@ class StreakReviewPrompt {
     this.delay = const Duration(seconds: 1),
   });
 
-  /// Değerlendirme istendi mi (bir daha istenmez; iki tetik için ortak)
   static const String requestedKey = 'review_requested';
   static const int goalDays = 7;
 
-  /// Bugünün vakitleri (imsak girmeden dünün yatsısı seriyi bozmaz)
   final PrayerTimesModel? Function() todayTimes;
-
-  /// Başka bir pencere (izin, rıza formu, tanıtım turu) açıksa false
   final bool Function()? canPrompt;
-
-  /// İşaret ve seri ekranda görünsün diye kısa bekleme
   final Duration delay;
 
   int? _baseline;
@@ -43,19 +31,14 @@ class StreakReviewPrompt {
   bool _done = false;
   Future<void> _chain = Future<void>.value();
 
-  // Süreçte tek istek: aynı anda iki örnek (ör. yeniden kurulan ekran) ya da
-  // iki tetik (seri, kullanım günü) istemesin
   static bool _requestedThisRun = false;
 
   @visibleForTesting
   static void debugReset() => _requestedThisRun = false;
 
-  /// Seri bu değişiklikle hedefe ulaştı ya da hedefin üstünde arttı mı
-  /// (zaman geçince seri sadece azalır; artış kullanıcının işaretidir)
   static bool reachedGoal({required int? before, required int after}) =>
       before != null && after > before && after >= goalDays;
 
-  /// İmsak girmeden dünün yatsısı henüz kaçmış sayılmaz (takip ekranıyla aynı)
   static bool yesterdayYatsiOngoing(PrayerTimesModel? times, DateTime now) {
     try {
       final parts = times!.imsak!.split(':');
@@ -72,7 +55,6 @@ class StreakReviewPrompt {
     }
   }
 
-  /// Takip kaydındaki değişiklikleri dinlemeye başlar (tekrar çağrı etkisiz)
   void start() {
     if (_active) return;
     _active = true;
@@ -86,7 +68,6 @@ class StreakReviewPrompt {
     PrayerTrackerService.changes.removeListener(_onChanged);
   }
 
-  /// Sıradaki denetimler bitince tamamlanır
   @visibleForTesting
   Future<void> get settled => _chain;
 
@@ -116,9 +97,6 @@ class StreakReviewPrompt {
         yesterdayYatsiOngoing: yesterdayYatsiOngoing(todayTimes(), now),
       );
       final before = _baseline;
-      // Özel gün işareti aradaki günleri atlatıp seriyi uzatabilir; bu bir
-      // kılınan namaz değildir: değerlendirme istenmez, sadece taban güncellenir.
-      // Yedekten geri yüklenen kayıt da öyle (okuma sırasında yüklenmiş olabilir).
       final excusedChanged =
           _excusedBaseline != null && !setEquals(_excusedBaseline, excused);
       final replacements = PrayerTrackerService.replacements;
@@ -145,12 +123,6 @@ class StreakReviewPrompt {
   }
 }
 
-/// Uygulama 3 farklı günde ön planda açılınca (seriden bağımsız) aynı ömür boyu
-/// tek değerlendirme isteği ([StreakReviewPrompt.requestedKey]). Kayıt küçük:
-/// sayılan gün sayısı + son sayılan gün. MainWrapper açılış pencerelerinden
-/// sonra başlatır; istek açılışta ya da yeni günün ilk ön plana gelişinde
-/// (reklamdan/ayarlardan dönüşte değil), birkaç saniye sonra ve başka pencere
-/// yokken denenir.
 class UsageReviewPrompt {
   UsageReviewPrompt({
     this.canPrompt,
@@ -158,40 +130,36 @@ class UsageReviewPrompt {
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
-  /// Uygulamanın ön planda açıldığı farklı gün sayısı
   static const String countKey = 'usage_days_count';
-
-  /// Son sayılan gün ([PrayerTracker.epochDay])
   static const String lastDayKey = 'usage_last_day';
+  static const String opensCountKey = 'usage_opens_count';
   static const int goalDays = 3;
+  static const int goalOpens = 5;
 
-  /// Başka bir pencere (izin, rıza formu, tanıtım turu) açıksa false
   final bool Function()? canPrompt;
-
-  /// Açılışta vakitler görünsün diye bekleme
   final Duration delay;
-
   final DateTime Function() _clock;
 
   AppLifecycleListener? _lifecycle;
   bool _done = false;
   Future<void> _chain = Future<void>.value();
 
-  /// Ön planda açılış: bugün sayılmadıysa bir gün eklenir (aynı gün ikinci
-  /// açılış sayılmaz). İstek açılışta ([launch]) ya da yeni günün ilk ön plana
-  /// gelişinde, gün sayısı hedefteyse istenir.
   static ({int count, bool ask}) onOpen({
     required int count,
     required int? lastDay,
     required int today,
     required bool launch,
+    int? opens,
   }) {
     final newDay = lastDay != today;
     final next = newDay ? count + 1 : count;
-    return (count: next, ask: (launch || newDay) && next >= goalDays);
+    final enoughOpens = opens == null || opens >= goalOpens;
+    return (
+      count: next,
+      ask: (launch || newDay) && next >= goalDays && enoughOpens,
+    );
   }
 
-  /// Açılışı sayar ve ön plana her dönüşü dinler (tekrar çağrı etkisiz)
   void start() {
     if (_lifecycle != null) return;
     _lifecycle = AppLifecycleListener(onResume: () => _enqueue(launch: false));
@@ -203,7 +171,6 @@ class UsageReviewPrompt {
     _lifecycle = null;
   }
 
-  /// Sıradaki denetimler bitince tamamlanır
   @visibleForTesting
   Future<void> get settled => _chain;
 
@@ -221,20 +188,24 @@ class UsageReviewPrompt {
         _done = true;
         return;
       }
-      // Arka planda sayılmaz: ön plana dönüşte (onResume) sayılır
       if (!_inForeground()) return;
       final today = PrayerTracker.epochDay(_clock());
       final before = prefs.getInt(countKey) ?? 0;
+      final opens = (prefs.getInt(opensCountKey) ?? 0) + 1;
       final open = onOpen(
         count: before,
         lastDay: prefs.getInt(lastDayKey),
         today: today,
         launch: launch,
+        opens: opens,
       );
-      if (open.count != before) {
-        await prefs.setInt(countKey, open.count);
-        await prefs.setInt(lastDayKey, today);
-      }
+      await Future.wait([
+        prefs.setInt(opensCountKey, opens),
+        if (open.count != before) ...[
+          prefs.setInt(countKey, open.count),
+          prefs.setInt(lastDayKey, today),
+        ],
+      ]);
       if (open.ask) {
         _done = await _requestReview(
           prefs,
@@ -254,12 +225,9 @@ bool _inForeground() {
   return state == null || state == AppLifecycleState.resumed;
 }
 
-/// Uygulama ön planda ve başka pencere (izin, rıza formu, tur) açık değil
 bool _calmForeground(bool Function()? canPrompt) =>
     _inForeground() && (canPrompt?.call() ?? true);
 
-/// [delay] sonra hâlâ uygunsa ([canShow]) ve Play değerlendirmesi varsa ister;
-/// istendiyse true. Önce kayıt: istek hata verse de bir daha sorulmaz.
 Future<bool> _requestReview(
   SharedPreferences prefs, {
   required String tip,
@@ -269,13 +237,35 @@ Future<bool> _requestReview(
   if (delay > Duration.zero) await Future<void>.delayed(delay);
   if (!canShow() || StreakReviewPrompt._requestedThisRun) return false;
   final review = InAppReview.instance;
-  if (!await review.isAvailable()) return false;
+  if (!await review.isAvailable()) {
+    StreakReviewPrompt._requestedThisRun = true;
+    unawaited(
+      AppAnalytics.logEvent(
+        name: 'puan_istendi',
+        parameters: {'tip': tip, 'sonuc': 'musait_degil'},
+      ),
+    );
+    return false;
+  }
   if (!canShow() || StreakReviewPrompt._requestedThisRun) return false;
   StreakReviewPrompt._requestedThisRun = true;
   await prefs.setBool(StreakReviewPrompt.requestedKey, true);
-  unawaited(
-    AppAnalytics.logEvent(name: 'puan_istendi', parameters: {'tip': tip}),
-  );
-  await review.requestReview();
+  try {
+    await review.requestReview();
+    unawaited(
+      AppAnalytics.logEvent(
+        name: 'puan_istendi',
+        parameters: {'tip': tip, 'sonuc': 'basarili'},
+      ),
+    );
+  } catch (e) {
+    debugPrint('Değerlendirme akışı başlatılamadı: $e');
+    unawaited(
+      AppAnalytics.logEvent(
+        name: 'puan_istendi',
+        parameters: {'tip': tip, 'sonuc': 'hata'},
+      ),
+    );
+  }
   return true;
 }

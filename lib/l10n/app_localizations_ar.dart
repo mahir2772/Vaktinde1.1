@@ -297,7 +297,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get prayerSilencePermissionBanner =>
-      'يلزم منح إذن «عدم الإزعاج» في أندرويد لتمكين الوضع الصامت التلقائي أثناء الصلاة.';
+      'يُستخدم هذا الإذن فقط لكتم صوت الهاتف أثناء أوقات الصلاة وإعادته تلقائيًا بعدها. ابحث عن Vaktinde في القائمة وفعّل الإذن.';
 
   @override
   String get prayerSilenceGrantAccess => 'منح إذن عدم الإزعاج';

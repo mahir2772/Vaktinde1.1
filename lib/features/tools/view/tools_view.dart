@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:ezan_saati/core/ui/ui.dart';
 import 'package:ezan_saati/l10n/app_localizations.dart';
 
 import '../../common/ad_helper.dart';
+import '../../common/app_analytics.dart';
 import '../../common/theme_provider.dart';
 import '../../duas/view/duas_view.dart';
 import '../../esmaul_husna/view/esmaul_husna_view.dart';
@@ -20,22 +22,41 @@ import '../../settings/view/settings_view.dart';
 import '../../zakat/view/zakat_view.dart';
 import '../nearby_mosques.dart';
 
-/// Araçlar sekmesi: Namaz / Bilgi / Hesap gruplarında büyük kutucuklar
-/// (ToolTile; açıklama ekran okuyucuda ipucu) ve en altta Ayarlar satırı.
-/// Sütun sayısı ekran genişliği ve yazı boyutuyla azalır (en çok 3); büyük
-/// yazıda kutucuklar uzar, tek kaydırılabilir liste.
 class ToolsView extends StatelessWidget {
   const ToolsView({super.key});
 
   static const int _maxColumns = 3;
 
-  // Araç açılışında geçiş reklamı (sıklık sınırını AdHelper uygular).
-  // Ayarlar (sorun giderme, izinler, destek), Dualar ve Namaz Hocası (ibadet;
-  // Kur'an, Kıble, Zikir gibi) ve uygulamadan çıkan Yakındaki Camiler
-  // reklamsız açılır.
-  static void _open(BuildContext context, Widget page, {bool showAd = true}) {
+  static void _open(
+    BuildContext context,
+    Widget page, {
+    required String name,
+    bool showAd = true,
+  }) {
+    unawaited(
+      AppAnalytics.logEvent(
+        name: 'ozellik_acildi',
+        parameters: {'ekran': name},
+      ),
+    );
     if (showAd) AdHelper.instance.showInterstitialAd(context);
-    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        settings: RouteSettings(name: name),
+        builder: (_) => page,
+      ),
+    );
+  }
+
+  static void _openExternal(String name, VoidCallback action) {
+    unawaited(
+      AppAnalytics.logEvent(
+        name: 'ozellik_acildi',
+        parameters: {'ekran': name},
+      ),
+    );
+    action();
   }
 
   @override
@@ -48,19 +69,21 @@ class ToolsView extends StatelessWidget {
         loc.toolsGroupPrayer,
         [
           _ToolItem(
+            'imsakiye',
             Icons.calendar_month,
             loc.imsakiyeTitle,
             loc.toolImsakiyeDesc,
             () => const ImsakiyeView(),
           ),
-          // Kaza sayaçları da burada ("Kaza" sekmesi)
           _ToolItem(
+            'namaz_takibi',
             Icons.task_alt,
             loc.trackerTitle,
             loc.toolTrackerDesc,
             () => const PrayerTrackerView(),
           ),
           _ToolItem(
+            'dualar',
             Icons.auto_stories_outlined,
             loc.duasTitle,
             loc.toolDuasDesc,
@@ -68,6 +91,7 @@ class ToolsView extends StatelessWidget {
             showAd: false,
           ),
           _ToolItem(
+            'namaz_hocasi',
             Icons.school_outlined,
             loc.prayerGuideTitle,
             loc.toolPrayerGuideDesc,
@@ -75,6 +99,7 @@ class ToolsView extends StatelessWidget {
             showAd: false,
           ),
           _ToolItem.external(
+            'yakindaki_camiler',
             Icons.mosque_outlined,
             loc.nearbyMosquesTitle,
             loc.toolNearbyMosquesDesc,
@@ -86,42 +111,47 @@ class ToolsView extends StatelessWidget {
         loc.toolsGroupInfo,
         [
           _ToolItem(
+            'dini_gunler',
             Icons.event_note,
             loc.religiousDaysTitle,
             loc.toolReligiousDaysDesc,
             () => const ReligiousDaysView(),
           ),
           _ToolItem(
+            'esmaul_husna',
             Icons.menu_book,
             loc.esmaulHusnaTitle,
             loc.toolEsmaDesc,
             () => const EsmaulHusnaView(),
           ),
           _ToolItem(
+            'kissalar',
             Icons.history_edu_outlined,
             loc.storiesTitle,
             loc.toolStoriesDesc,
             () => const StoriesView(),
           ),
           _ToolItem(
+            'cuma_mesajlari',
             Icons.forum_outlined,
             loc.fridayMessagesTitle,
             loc.toolFridayDesc,
             () => const FridayMessagesView(),
           ),
-          // Kur'an alt menüde (MainWrapper sekmesi)
         ],
       ),
       (
         loc.toolsGroupCalc,
         [
           _ToolItem(
+            'zekat',
             Icons.calculate_outlined,
             loc.zakatTitle,
             loc.toolZakatDesc,
             () => const ZakatView(),
           ),
           _ToolItem(
+            'fitre',
             Icons.volunteer_activism_outlined,
             loc.fitreTitle,
             loc.toolFitreDesc,
@@ -133,19 +163,22 @@ class ToolsView extends StatelessWidget {
 
     return AppScaffold(
       title: loc.navTools,
-      showBanner: false, // alt menüde zaten banner var
+      showBanner: false,
       automaticallyImplyLeading: false,
-      // Liste uzun: Ayarlar kaydırmadan da açılsın
       actions: [
         IconButton(
           icon: const Icon(Icons.settings_outlined),
           tooltip: loc.menuTitle,
-          onPressed: () => _open(context, const SettingsView(), showAd: false),
+          onPressed: () => _open(
+            context,
+            const SettingsView(),
+            name: 'ayarlar',
+            showAd: false,
+          ),
         ),
       ],
       body: LayoutBuilder(
         builder: (context, constraints) {
-          // Her başlığın en uzun kelimesi bölünmeden sığsın (dil, yazı boyutu)
           var tileWidth = 0.0;
           for (final (_, items) in groups) {
             for (final item in items) {
@@ -177,13 +210,14 @@ class ToolsView extends StatelessWidget {
                           icon: item.icon,
                           title: item.title,
                           hint: item.description,
-                          onTap:
-                              item.onTap ??
-                              () => _open(
-                                context,
-                                item.page!(),
-                                showAd: item.showAd,
-                              ),
+                          onTap: item.onTap != null
+                              ? () => _openExternal(item.name, item.onTap!)
+                              : () => _open(
+                                  context,
+                                  item.page!(),
+                                  name: item.name,
+                                  showAd: item.showAd,
+                                ),
                         ),
                     ],
                   ),
@@ -196,8 +230,12 @@ class ToolsView extends StatelessWidget {
                     leadingIcon: Icons.settings_outlined,
                     title: loc.menuTitle,
                     subtitle: loc.toolSettingsDesc,
-                    onTap: () =>
-                        _open(context, const SettingsView(), showAd: false),
+                    onTap: () => _open(
+                      context,
+                      const SettingsView(),
+                      name: 'ayarlar',
+                      showAd: false,
+                    ),
                   ),
                 ],
               ),
@@ -209,8 +247,6 @@ class ToolsView extends StatelessWidget {
   }
 }
 
-/// Kutucukları [columns] sütunlu satırlara dizer: satırdaki kutucuklar eşit
-/// genişlik ve yükseklikte (en uzun başlık belirler), eksik satır boş kalır
 class _ToolGrid extends StatelessWidget {
   final int columns;
   final List<Widget> children;
@@ -245,20 +281,16 @@ class _ToolGrid extends StatelessWidget {
 }
 
 class _ToolItem {
+  final String name;
   final IconData icon;
   final String title;
-
-  /// Aracın kısa açıklaması (ekran okuyucu ipucu)
   final String description;
   final Widget Function()? page;
-
-  /// Sayfa yerine uygulama dışına çıkan araç (harita): geçiş reklamı yok
   final VoidCallback? onTap;
-
-  /// Açılışta geçiş reklamı (ibadet ekranlarında yok)
   final bool showAd;
 
   const _ToolItem(
+    this.name,
     this.icon,
     this.title,
     this.description,
@@ -267,6 +299,7 @@ class _ToolItem {
   }) : onTap = null;
 
   const _ToolItem.external(
+    this.name,
     this.icon,
     this.title,
     this.description,
@@ -275,7 +308,6 @@ class _ToolItem {
       showAd = false;
 }
 
-/// Grup başlığı; arka plan görseli seçiliyse okunur kalsın diye opak kapsül içinde
 class _GroupHeader extends StatelessWidget {
   final String title;
   final bool onImage;

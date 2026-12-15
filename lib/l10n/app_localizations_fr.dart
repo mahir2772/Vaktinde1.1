@@ -304,7 +304,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get prayerSilencePermissionBanner =>
-      'Autorisez l\'accès « Ne pas déranger » d\'Android pour activer le mode silencieux pendant la prière.';
+      'Cette autorisation sert uniquement à mettre le téléphone en silencieux pendant la prière puis à rétablir le son. Sélectionnez Vaktinde dans la liste.';
 
   @override
   String get prayerSilenceGrantAccess => 'Autoriser l\'accès';

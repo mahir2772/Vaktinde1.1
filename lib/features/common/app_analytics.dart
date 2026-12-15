@@ -1,25 +1,11 @@
 import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Reklam rızası (UMP) bu kullanıcı için gerekli mi
-enum ConsentRequirement {
-  /// Rıza gerekli ama alınmamış (form henüz doldurulmadı ya da yenilenmeli):
-  /// TCF kaydı eski olabilir
-  pending,
+enum ConsentRequirement { pending, required, notRequired, unknown }
 
-  /// AB/EEA, Birleşik Krallık, İsviçre: rıza gerekli ve alınmış (seçim TCF
-  /// kaydında)
-  required,
-
-  /// UMP rızanın gerekmediğini belirledi
-  notRequired,
-
-  /// Henüz belirlenemedi (ilk açılış, ağ yok, hata)
-  unknown,
-}
-
-/// Firebase Analytics izinleri (Consent Mode v2)
 @immutable
 class AnalyticsConsent {
   const AnalyticsConsent({
@@ -48,17 +34,6 @@ class AnalyticsConsent {
   final bool adUserData;
   final bool adPersonalization;
 
-  /// UMP'nin yazdığı IAB TCF v2 kayıtlarından (sade eşleme):
-  /// * GDPR geçerli değil ('IABTCF_gdprApplies' 0): hepsi açık.
-  /// * Rıza bekleniyor ([ConsentRequirement.pending]): hepsi kapalı.
-  /// * GDPR geçerli (1): analytics ve ad storage = amaç 1 ("cihazda bilgi
-  ///   saklama/erişim"); ad user data ve ad personalization = amaç 1 + 3 + 4
-  ///   (kişiselleştirilmiş reklam profili oluşturma ve kullanma).
-  ///   'IABTCF_PurposeConsents' n. karakteri '1' ise n. amaç onaylı; kayıt
-  ///   yoksa/kısaysa onay yok.
-  /// * Bilinmiyor: UMP bu oturumda ([updated]) rızanın gerekmediğini
-  ///   belirlediyse hepsi açık; rıza gerekliyse, bölge belirlenemediyse ya da
-  ///   UMP güncellenemediyse (eski bilgi) hepsi kapalı.
   factory AnalyticsConsent.fromTcf({
     required int? gdprApplies,
     required String? purposeConsents,
@@ -103,37 +78,34 @@ class AnalyticsConsent {
       '$adPersonalization)';
 }
 
-/// Firebase Analytics olayları tek kapıdan gider. Konum (il, ilçe, koordinat)
-/// ve ibadet bilgisi (hangi vakit, kılınan namaz) gönderilmez: sadece
-/// [allowedParameters] içindeki parametreler geçer, diğerleri atılır.
-/// AB/EEA rızası (Consent Mode v2) [applyConsent] ile verilir (AdConsent).
 class AppAnalytics {
   AppAnalytics._();
 
-  /// Kişisel veri içermeyen, gönderilebilir parametreler: 'tip' (alarm/olay
-  /// türü), 'sonuc' (izin/eylem sonucu: verildi / reddedildi / istendi)
-  static const Set<String> allowedParameters = {'tip', 'sonuc'};
+  static const Set<String> allowedParameters = {
+    'tip',
+    'sonuc',
+    'ekran',
+    'adim',
+  };
 
-  /// Geliştirici cihazında (Play Store / release kurulumda) veri toplamayı
-  /// kapatan cihaza özgü bayrak (InstallGuard.deviceKeys'te; yedeğe girmez)
   static const String internalOptOutKey = 'internal_analytics_opt_out';
 
   static bool _internalOptOut = false;
 
-  /// Bu cihaz geliştirici cihazı olarak işaretli mi (analitik kapalı)
   static bool get isInternalOptOut => _internalOptOut;
 
-  /// Testte olayları yakalamak için
   @visibleForTesting
   static Future<void> Function(String name, Map<String, Object>? parameters)
   sink = _firebase;
 
-  /// Testte izinleri yakalamak için
+  @visibleForTesting
+  static Future<void> Function(String screenName) screenSink =
+      _firebaseScreenView;
+
   @visibleForTesting
   static Future<void> Function(AnalyticsConsent consent) consentSink =
       _firebaseConsent;
 
-  /// Testte toplama durumunu yakalamak için
   @visibleForTesting
   static Future<void> Function(bool enabled) collectionSink =
       _firebaseCollection;
@@ -141,23 +113,46 @@ class AppAnalytics {
   @visibleForTesting
   static void debugReset() => _internalOptOut = false;
 
-  static Future<void> _firebase(String name, Map<String, Object>? parameters) =>
-      FirebaseAnalytics.instance.logEvent(name: name, parameters: parameters);
+  static Future<void> _firebase(
+    String name,
+    Map<String, Object>? parameters,
+  ) async {
+    if (Firebase.apps.isEmpty) return;
+    await FirebaseAnalytics.instance.logEvent(
+      name: name,
+      parameters: parameters,
+    );
+  }
 
-  static Future<void> _firebaseConsent(AnalyticsConsent consent) =>
-      FirebaseAnalytics.instance.setConsent(
-        analyticsStorageConsentGranted: consent.analyticsStorage,
-        adStorageConsentGranted: consent.adStorage,
-        adUserDataConsentGranted: consent.adUserData,
-        adPersonalizationSignalsConsentGranted: consent.adPersonalization,
-      );
+  static Future<void> _firebaseScreenView(String screenName) async {
+    if (Firebase.apps.isEmpty) return;
+    await FirebaseAnalytics.instance.logScreenView(screenName: screenName);
+  }
 
-  static Future<void> _firebaseCollection(bool enabled) =>
-      FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(enabled);
+  static Future<void> _firebaseConsent(AnalyticsConsent consent) async {
+    if (Firebase.apps.isEmpty) return;
+    await FirebaseAnalytics.instance.setConsent(
+      analyticsStorageConsentGranted: consent.analyticsStorage,
+      adStorageConsentGranted: consent.adStorage,
+      adUserDataConsentGranted: consent.adUserData,
+      adPersonalizationSignalsConsentGranted: consent.adPersonalization,
+    );
+  }
 
-  /// Açılışta (InstallGuard'dan sonra) kayıtlı geliştirici bayrağını uygular.
-  /// Kapalıysa SDK toplamayı keser; açıksa debug manifest varsayılanına
-  /// dokunmaz.
+  static Future<void> _firebaseCollection(bool enabled) async {
+    if (Firebase.apps.isEmpty) return;
+    await FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(enabled);
+  }
+
+  static List<NavigatorObserver> createNavigatorObservers() {
+    try {
+      if (Firebase.apps.isEmpty) return const [];
+      return [FirebaseAnalyticsObserver(analytics: FirebaseAnalytics.instance)];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   static Future<bool> initInternalOptOut() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -171,7 +166,6 @@ class AppAnalytics {
     return _internalOptOut;
   }
 
-  /// Geliştirici cihazı anahtarını değiştirir ve kalıcı kaydeder.
   static Future<bool> setInternalOptOut(bool optOut) async {
     _internalOptOut = optOut;
     try {
@@ -191,8 +185,6 @@ class AppAnalytics {
     return _internalOptOut;
   }
 
-  /// Olayı kaydeder; dahili cihazda göndermez, izinli olmayan parametreler
-  /// atılır. Hata fırlatmaz.
   static Future<void> logEvent({
     required String name,
     Map<String, Object>? parameters,
@@ -209,8 +201,20 @@ class AppAnalytics {
     }
   }
 
-  /// Analytics izinlerini verir; dahili cihazda her zaman reddedilmiş kalır.
-  /// SDK sonraki açılışlar için de saklar. Hata fırlatmaz, en fazla 5 sn bekler.
+  static Future<void> logScreenView(String screenName) async {
+    if (_internalOptOut) return;
+    try {
+      await screenSink(screenName);
+    } catch (e) {
+      debugPrint('Analytics ekran görüntüsü gönderilemedi: $e');
+    }
+  }
+
+  static Future<void> logFeatureOpen(String feature) async {
+    await logScreenView(feature);
+    await logEvent(name: 'ozellik_acildi', parameters: {'ekran': feature});
+  }
+
   static Future<void> applyConsent(AnalyticsConsent consent) async {
     final effective = _internalOptOut ? AnalyticsConsent.denied : consent;
     try {

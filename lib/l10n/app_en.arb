@@ -1524,5 +1524,6 @@
         }
     },
     "tipPrayerSilence": "Keep your phone silent during prayer: auto DND silences it at prayer times and Jumu'ah, then restores it.",
-    "tipPrayerSilenceAction": "Set up"
+    "tipPrayerSilenceAction": "Set up",
+    "prayerSilencePermissionBanner": "This permission is only used to silence your phone during prayer times and restore it afterward. Find Vaktinde in the list and allow access."
 }

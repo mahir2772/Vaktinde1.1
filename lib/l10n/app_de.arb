@@ -1524,5 +1524,6 @@
         }
     },
     "tipPrayerSilence": "Kein Klingeln im Gebet: Gebetsruhe schaltet Ihr Telefon zu Gebetszeiten und freitags automatisch stumm.",
-    "tipPrayerSilenceAction": "Einrichten"
+    "tipPrayerSilenceAction": "Einrichten",
+    "prayerSilencePermissionBanner": "Diese Berechtigung wird nur genutzt, um das Telefon während der Gebetszeiten stummzuschalten und danach wiederherzustellen. Wählen Sie Vaktinde in der Liste aus."
 }

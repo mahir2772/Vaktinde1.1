@@ -80,6 +80,39 @@ class _PrayerSilenceSheet extends StatelessWidget {
     _ => key,
   };
 
+  /// Alt sayfa içindeki anahtar açıldığında Rahatsız Etmeyin izni henüz yoksa
+  /// kullanıcı "açtım" sanıp çıkmadan önce kısa açıklamayla izin adımına
+  /// yönlendirilir.
+  Future<void> _toggleInSheet(
+    BuildContext context,
+    HomeViewModel viewModel,
+    bool value,
+  ) async {
+    await viewModel.setPrayerSilence(enabled: value);
+    if (!value || viewModel.dndAccessGranted || !context.mounted) return;
+    final loc = AppLocalizations.of(context)!;
+    final grant = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(loc.prayerSilenceTitle),
+        content: Text(loc.prayerSilencePermissionBanner),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(loc.notNow),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(loc.prayerSilenceGrantAccess),
+          ),
+        ],
+      ),
+    );
+    if (grant == true) {
+      await viewModel.openDndAccessSettings();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
@@ -88,6 +121,7 @@ class _PrayerSilenceSheet extends StatelessWidget {
       builder: (context, viewModel, _) {
         final settings = viewModel.prayerSilence;
         final hasAccess = viewModel.dndAccessGranted;
+        final needsPermission = settings.enabled && !hasAccess;
         return SingleChildScrollView(
           padding: EdgeInsetsDirectional.fromSTEB(
             AppSpacing.lg,
@@ -125,13 +159,16 @@ class _PrayerSilenceSheet extends StatelessWidget {
                 child: AppListTile(
                   leadingIcon: Icons.do_not_disturb_on_outlined,
                   title: loc.prayerSilenceTitle,
+                  subtitle: needsPermission
+                      ? loc.prayerSilencePermissionNeeded
+                      : null,
                   showChevron: false,
                   trailing: Switch(
                     value: settings.enabled,
-                    onChanged: (v) => viewModel.setPrayerSilence(enabled: v),
+                    onChanged: (v) => _toggleInSheet(context, viewModel, v),
                   ),
                   onTap: () =>
-                      viewModel.setPrayerSilence(enabled: !settings.enabled),
+                      _toggleInSheet(context, viewModel, !settings.enabled),
                 ),
               ),
               SectionHeader(

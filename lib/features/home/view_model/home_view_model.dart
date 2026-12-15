@@ -32,8 +32,6 @@ import '../alarm_health.dart';
 import '../../common/app_analytics.dart';
 
 class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
-  /// Yeni kurulumda bildirim izni verilirse otomatik açılan gündüz vakitleri
-  /// (İmsak ve Yatsı kullanıcıyı rahatsız etmemek için kapalı bırakılır)
   static const List<String> defaultOnTimePrayers = ['Öğle', 'İkindi', 'Akşam'];
 
   final LocationService _locationService = LocationService();
@@ -46,8 +44,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
   );
   AyahModel? dailyAyah;
 
-  // Ses önizlemesi: res/raw'daki bildirim sesi ('vaktinde/device' playSound/stopSound;
-  // assets'te kopyası yok). Her çalma bir tur; eski turun gecikmiş yanıtı yenisine dokunmaz.
   static const MethodChannel _device = MethodChannel('vaktinde/device');
   int _previewRun = 0;
 
@@ -56,8 +52,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   String? city;
   String? district;
-
-  /// Seçilen şehrin IANA saat dilimi (örn. 'Europe/Istanbul'); null = cihazınki
   String? timeZone;
   String hijriDateText = "";
 
@@ -65,47 +59,37 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
   String errorMessageKey = "";
   String? errorDetail;
   bool _isDataLoaded = false;
-  String? _timesDateKey; // Ekrandaki vakitlerin ait olduğu şehir takvim günü
+  bool _alarmScheduledLogged = false;
+  String? _timesDateKey;
 
   Map<String, bool> onTimeAlarms = {};
   Map<String, bool> reminderAlarms = {};
   Map<String, String> selectedSounds = {};
   Map<String, String> selectedReminderSounds = {};
   Map<String, bool> silentModeSettings = {};
-  // "Vakit çıkmadan hatırlat"
   bool endReminderEnabled = false;
   int endReminderMinutes = PrayerTracker.defaultEndReminderMinutes;
-  // "Sessiz modda da çal": ezan alarm ses akışında (varsayılan kapalı)
   bool ezanAlarmStream = false;
-  // Android 7.x'te alarm ses akışı uygulanamaz: anahtar gösterilmez
   bool alarmStreamSupported = true;
-  // "Günün ayeti ve hadisi" bildirimi (varsayılan açık)
   bool dailyContentEnabled = true;
-  // "Dini gün ve kandil bildirimleri" (varsayılan açık)
   bool religiousDaysEnabled = true;
-  // "Cuma bildirimi" (varsayılan açık)
   bool fridayNotifEnabled = true;
   bool weeklySummaryEnabled = true;
-  // "Özel günde ezanı sessiz bildir" (varsayılan açık)
   bool excusedSilentEzan = true;
-  // "Namazdayım" otomatik sessiz modu (Android Rahatsız Etmeyin)
   PrayerSilenceSettings prayerSilence = const PrayerSilenceSettings();
   bool dndAccessGranted = false;
-  // "Kalıcı bildirim" (yeni kurulumda kapalı, eski kullanıcıda açık)
   bool persistentNotificationEnabled = false;
 
-  /// Ezan uyarısının sağlığı (bildirim ve tam zamanlı alarm izni); izin
-  /// değişince ya da bildirimler açılıp kapanınca alarmlar yeniden kurulur
   late final AlarmHealth alarmHealth = AlarmHealth(
     notificationService,
     onChanged: rescheduleAlarms,
   );
 
-  /// En az bir ezan / hatırlatma / vakit çıkış uyarısı açık mı (uyarı şeridi için)
   bool get anyAlarmEnabled =>
       onTimeAlarms.values.any((on) => on) ||
       reminderAlarms.values.any((on) => on) ||
       endReminderEnabled;
+
   final List<String> soundIds = [
     "ezan1",
     "ezan2",
@@ -130,16 +114,12 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     _armMidnightTimer();
   }
 
-  // Özel gün işaretlendi / kaldırıldı (takip satırı ya da ekranı): özel günde
-  // ezan sessiz, hatırlatma yok → alarmlar yeniden kurulur
   void _onExcusedChanged() => _rescheduleAlarms();
 
-  // Takip kaydı değişti (işaret, özel gün, kaza, yedekten dönüş): takip widget'ı
   void _onTrackerChanged() => TrackerWidgetService.update(loc: _currentLoc);
 
   Timer? _midnightTimer;
 
-  // Uygulama açık kalsa da seçilen şehrin gece yarısından hemen sonra vakitler yenilenir
   void _armMidnightTimer() {
     _midnightTimer?.cancel();
     final cityNow = PrayerTimeZone.nowIn(timeZone);
@@ -178,19 +158,17 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // Ayarlardan dönülmüş olabilir: izinler yeniden okunur (düzeldiyse uyarı kalkar)
       alarmHealth.refresh();
       unawaited(refreshDndAccess(resyncIfChanged: true));
       if (_isDataLoaded) {
         _showWeeklySummary();
         _refreshTimesIfNewDay();
-        _calculateHijriDate(); // Uygulama uyanınca tarihi kontrol et
+        _calculateHijriDate();
         _updateHomeScreenWidget();
       }
     }
   }
 
-  // Hicri tarih seçilen şehrin takvim gününe göre hesaplanır
   void _calculateHijriDate() {
     if (_currentLoc == null) return;
 
@@ -204,14 +182,11 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void>? _initRun;
 
-  /// Uygulama verisini bir kez yükler; tekrar çağrılar aynı işi döndürür
-  /// (MainWrapper başlatır).
   Future<void> initializeApp(AppLocalizations loc) {
     _currentLoc = loc;
     return _initRun ??= _initialize(loc).whenComplete(_showWeeklySummary);
   }
 
-  // Pazartesi haftalık namaz özeti (arka plan görevi gecikirse açılışta)
   void _showWeeklySummary() {
     final loc = _currentLoc;
     if (loc != null) unawaited(_refreshService.showWeeklySummaryIfDue(loc));
@@ -221,26 +196,27 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     if (_isDataLoaded) return;
 
     try {
-      await initializeDateFormatting('tr_TR', null);
-      await _loadSavedSettings();
+      await Future.wait([
+        initializeDateFormatting('tr_TR', null),
+        _loadSavedSettings(),
+        checkAlarmStreamSupport(),
+        refreshDndAccess(),
+        notificationService.init(),
+      ]);
       timeZone = await _storageService.loadTimeZone();
       _armMidnightTimer();
-      await checkAlarmStreamSupport();
-      await refreshDndAccess();
-      await notificationService.init();
       alarmHealth.refresh();
 
-      _calculateHijriDate(); // İlk açılışta Hicri tarih
+      _calculateHijriDate();
 
-      String? savedCity = await _storageService.loadLocation();
-      String? savedDistrict = await _storageService.loadDistrict();
-      // Koordinat kayıtlıysa vakitler internetsiz hesaplanır; yoksa bugünün cache'i
+      final savedCity = await _storageService.loadLocation();
+      final savedDistrict = await _storageService.loadDistrict();
       PrayerTimesModel? cachedTimes = await _calculateFromSavedCoordinates();
       cachedTimes ??= await _storageService.loadPrayerTimesData();
 
-      Locale currentLocale = Locale(loc.localeName.substring(0, 2));
-      getDailyHadith(currentLocale);
-      getDailyAyah(currentLocale);
+      final currentLocale = Locale(loc.localeName.substring(0, 2));
+      unawaited(getDailyHadith(currentLocale));
+      unawaited(getDailyAyah(currentLocale));
 
       if (cachedTimes != null && savedCity != null) {
         prayerTimes = cachedTimes;
@@ -249,15 +225,26 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
         isLoading = false;
         _isDataLoaded = true;
         _timesDateKey = PrayerTimeZone.dateKey(PrayerTimeZone.nowIn(timeZone));
+        notifyListeners();
 
         _updateHomeScreenWidget();
-        await _rescheduleAlarms();
-
-        notifyListeners();
+        unawaited(_rescheduleAlarms());
         return;
       }
 
-      var connectivityResult = await (Connectivity().checkConnectivity());
+      if (savedCity == null || savedCity.isEmpty) {
+        await changeCityAndDistrict(
+          "İstanbul",
+          null,
+          lat: 41.0082,
+          lng: 28.9784,
+          timeZone: 'Europe/Istanbul',
+        );
+        _isDataLoaded = true;
+        return;
+      }
+
+      final connectivityResult = await Connectivity().checkConnectivity();
       if (connectivityResult.contains(ConnectivityResult.none)) {
         errorMessageKey = "noInternet";
         isLoading = false;
@@ -265,17 +252,7 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
         return;
       }
 
-      await Future.delayed(const Duration(milliseconds: 500));
-      if (savedCity != null && savedCity.isNotEmpty) {
-        await changeCityAndDistrict(
-          savedCity,
-          savedDistrict,
-          timeZone: timeZone,
-        );
-      } else {
-        await changeCityAndDistrict("İstanbul", null);
-      }
-
+      await changeCityAndDistrict(savedCity, savedDistrict, timeZone: timeZone);
       _isDataLoaded = true;
     } catch (e) {
       errorMessageKey = "generalError";
@@ -285,7 +262,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  // Kayıtlı koordinat + saat dilimi + vakit ince ayarı ile bugünün vakitleri
   Future<PrayerTimesModel?> _calculateFromSavedCoordinates() async {
     final savedZone = await _storageService.loadTimeZone();
     timeZone = savedZone;
@@ -300,15 +276,12 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     return times;
   }
 
-  // Seçilen şehirde gün değiştiyse vakitleri yeniden hesapla
   Future<void> _refreshTimesIfNewDay() async {
     final todayKey = PrayerTimeZone.dateKey(PrayerTimeZone.nowIn(timeZone));
     if (_timesDateKey == todayKey) return;
-    // Dünün ayet/hadisi tekrar kurulmasın: yenileri alınır (kendileri kurar)
     _refreshDailyContent();
     final times = await _calculateFromSavedCoordinates();
     if (times == null) {
-      // Eski sürümden gelen (koordinatsız) kullanıcı: konumu bir kez çözümle
       if (city != null && !isLoading) {
         await changeCityAndDistrict(city!, district, timeZone: timeZone);
       }
@@ -327,9 +300,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     getDailyAyah(locale).catchError((Object e) {});
   }
 
-  /// Vakit ince ayarı kaydedildikten sonra: bugünün vakitleri, ekran, widget'lar,
-  /// kalıcı bildirim ve alarmlar yeniden hesaplanır.
-  /// Koordinat yoksa (yedek API vakitleri) ince ayar uygulanmaz.
   Future<void> applyTimeOffsets() async {
     final times = await _calculateFromSavedCoordinates();
     if (times == null) return;
@@ -351,7 +321,7 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
     try {
       if (lat == null || lng == null) {
-        var connectivityResult = await (Connectivity().checkConnectivity());
+        final connectivityResult = await Connectivity().checkConnectivity();
         if (connectivityResult.contains(ConnectivityResult.none)) {
           if (prayerTimes == null) errorMessageKey = "internetNeeded";
           return;
@@ -369,7 +339,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
           : timeZone!.trim();
       final cityNow = PrayerTimeZone.nowIn(validZone);
 
-      // Öncelik: cihazda hesaplama. Koordinat bulunamazsa yedek: Aladhan API
       final PrayerTimesModel? apiResult = (lat != null && lng != null)
           ? _prayerTimeService.calculate(
               lat,
@@ -414,7 +383,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
         _updateHomeScreenWidget();
         Future.microtask(() => _rescheduleAlarms());
-        // Konum bilgisi (il/ilçe) analitiğe gönderilmez
         await AppAnalytics.logEvent(name: 'sehir_secildi');
       } else {
         if (prayerTimes == null) {
@@ -473,7 +441,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
               position.latitude,
               position.longitude,
             );
-        // Yer adı bulunamasa da vakitler koordinatla hesaplanır (GPS: cihaz saat dilimi)
         String city =
             locationData?['city'] ??
             '${position.latitude.toStringAsFixed(2)}, ${position.longitude.toStringAsFixed(2)}';
@@ -533,8 +500,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     await getPrayerTimes(loc: loc, isManualRefresh: true);
   }
 
-  // Ayet/hadisin günü: bugünün içeriği alınmadan bildirim kurulmaz (WorkManager
-  // tamamlar); bildirim çalacağı günün içeriğini kendisi alır (bugünse aynısı)
   DateTime? _ayahDate;
   DateTime? _hadithDate;
 
@@ -561,7 +526,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
       _hadithDate = today;
       notifyListeners();
       await _scheduleDailyContent();
-      // Ağ varken sonraki günler önceden alınır (arka plandaki bildirim için)
       if (!_hadithService.isFallback(hadith, locale)) {
         unawaited(_hadithService.prefetch(locale).catchError((Object _) {}));
       }
@@ -604,8 +568,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  /// "Kalıcı bildirim": açılınca 888 çizilir (telefon açılışında da);
-  /// kapatılınca bildirim ve yenileme alarmı kalkar
   Future<void> setPersistentNotificationEnabled(bool value) async {
     if (persistentNotificationEnabled == value) return;
     persistentNotificationEnabled = value;
@@ -624,9 +586,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// "Günün ayeti ve hadisi" bildirimi: kapatılınca kurulu olanlar hemen iptal
-  /// edilir (bir daha kurulmaz); açılınca bugünün içeriği kurulur, alınamamış
-  /// olan yeniden istenir (gelince kurulur)
   Future<void> setDailyContentEnabled(bool value) async {
     if (dailyContentEnabled == value) return;
     dailyContentEnabled = value;
@@ -643,7 +602,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     await _ensureDailyContent();
   }
 
-  // Bugünün içeriği kurulur; alınamamış olan yeniden istenir (gelince kurulur)
   Future<void> _ensureDailyContent() async {
     await _scheduleDailyContent();
     final loc = _currentLoc;
@@ -658,15 +616,10 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     ]);
   }
 
-  /// Yedekten geri yüklemeden sonra: ayarlar, konum ve vakitler kayıttan
-  /// yeniden okunur; ekran, widget'lar, kalıcı bildirim ve bildirimlerin hepsi
-  /// (ezan, hatırlatma, vakit çıkışı, dini günler, Cuma, günün ayeti/hadisi)
-  /// yeni ayarlarla yeniden kurulur. Koordinatsız konum internetle çözümlenir.
   Future<void> reloadFromStorage() async {
     _stopSound();
     final persistentBefore = persistentNotificationEnabled;
     await _loadSavedSettings();
-    // Yedekteki kalıcı bildirim ayarı farklıysa servis başlar ya da durur
     if (persistentNotificationEnabled != persistentBefore) {
       await _applyPersistentNotification();
     }
@@ -691,8 +644,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
       _updateHomeScreenWidget();
       await _rescheduleAlarms();
     } else if (savedCity != null && savedCity.isNotEmpty) {
-      // Eski (koordinatsız) kayıt: konum bir kez çözümlenir (alarmları da
-      // kurar); internet yoksa yeni ayarlar eldeki vakitlerle kurulur
       await changeCityAndDistrict(
         savedCity,
         savedDistrict,
@@ -703,8 +654,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
       await _rescheduleAlarms();
     }
-    // Vakit yoksa alarm turu çalışmaz: dini günler, Cuma ve hatim ayrıca
-    // eşitlenir
     if (prayerTimes == null) {
       if (_currentLoc != null) {
         await _refreshService.syncReligiousDays(_currentLoc!);
@@ -718,15 +667,12 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
       );
     }
     if (dailyContentEnabled) {
-      // Alınamamış içerik ağdan istenir (beklenmez; gelince kurulur)
       unawaited(_ensureDailyContent());
     } else {
       await _refreshService.cancelDailyContent();
     }
   }
 
-  /// "Dini gün ve kandil bildirimleri": kapatılınca kurulu olanlar hemen iptal
-  /// edilir (bir daha kurulmaz); açılınca önümüzdeki günler kurulur (ID 2000-2399)
   Future<void> setReligiousDaysEnabled(bool value) async {
     if (religiousDaysEnabled == value) return;
     religiousDaysEnabled = value;
@@ -739,12 +685,9 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     final loc = _currentLoc;
     if (loc == null) return;
     await _refreshService.syncReligiousDays(loc);
-    // Dini güne denk gelen Cuma bildirimi o güne göre atlanır ya da kurulur
     await _refreshService.syncFridayNotifications(loc);
   }
 
-  /// "Cuma bildirimi": kapatılınca kurulu olanlar hemen iptal edilir (bir daha
-  /// kurulmaz); açılınca önümüzdeki Cumalar kurulur (ID 2400-2403)
   Future<void> setFridayNotifEnabled(bool value) async {
     if (fridayNotifEnabled == value) return;
     fridayNotifEnabled = value;
@@ -759,7 +702,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     await _refreshService.syncFridayNotifications(loc);
   }
 
-  /// Pazartesi haftalık namaz özeti (bildirim o an gösterilir; kurulu alarm yok)
   Future<void> setWeeklySummaryEnabled(bool value) async {
     if (weeklySummaryEnabled == value) return;
     weeklySummaryEnabled = value;
@@ -771,8 +713,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// "Özel günde ezanı sessiz bildir": ezanlar, hatırlatmalar ve vakit çıkış
-  /// hatırlatmaları yeni ayarla yeniden kurulur
   Future<void> setExcusedSilentEzan(bool value) async {
     if (excusedSilentEzan == value) return;
     excusedSilentEzan = value;
@@ -785,8 +725,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     await rescheduleAlarms();
   }
 
-  /// Android Rahatsız Etmeyin (DND) erişim iznini okur; ayarlardan dönünce
-  /// izin yeni verildiyse sessiz pencereleri hemen kurar.
   Future<bool> refreshDndAccess({bool resyncIfChanged = false}) async {
     final granted = await PrayerSilence.hasPolicyAccess();
     final changed = granted != dndAccessGranted;
@@ -812,7 +750,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     return granted;
   }
 
-  /// Sistemin Rahatsız Etmeyin erişim ekranını açar
   Future<bool> openDndAccessSettings() {
     unawaited(
       AppAnalytics.logEvent(
@@ -823,7 +760,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     return PrayerSilence.openPolicyAccessSettings();
   }
 
-  /// "Namazdayım" otomatik sessiz modu ayarını kaydeder ve pencereleri eşitler
   Future<void> setPrayerSilence({
     bool? enabled,
     int? durationMinutes,
@@ -862,7 +798,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  /// Vakit çıkış hatırlatması ayarı; sadece bu hatırlatmalar (ID 100-124) yeniden kurulur
   Future<void> setEndReminder({bool? enabled, int? minutes}) async {
     if (enabled != null) endReminderEnabled = enabled;
     if (minutes != null) endReminderMinutes = minutes;
@@ -874,7 +809,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     await refreshEndReminders();
   }
 
-  /// Android sürümü okunur: 8.0 altında "Sessiz modda da çal" gizlenir
   Future<void> checkAlarmStreamSupport() async {
     final supported = await NotificationService.alarmStreamSupported();
     if (supported == alarmStreamSupported) return;
@@ -882,7 +816,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  /// "Sessiz modda da çal": ezanlar yeni (alarm) kanallarıyla yeniden kurulur
   Future<void> setEzanAlarmStream(bool value) async {
     if (ezanAlarmStream == value) return;
     ezanAlarmStream = value;
@@ -895,7 +828,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     await rescheduleAlarms();
   }
 
-  /// Bildirim Kontrolü: 1 dk sonra gerçek ezanla aynı ses/kanal/kiple test ezanı
   Future<void> scheduleTestEzan(AppLocalizations loc) =>
       _refreshService.scheduleTestEzan(
         loc: loc,
@@ -905,11 +837,9 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
         alarmStream: ezanAlarmStream,
       );
 
-  /// Bildirim Kontrolü: sıradaki kurulu ezan (bekleyenler okunamazsa hata)
   Future<ScheduledEzan?> nextScheduledEzan() =>
       _refreshService.nextScheduledEzan();
 
-  /// Takipte bir vakit geri alınınca ya da ayar değişince hatırlatmalar eşitlenir
   Future<void> refreshEndReminders() async {
     if (prayerTimes == null || _currentLoc == null) return;
     await _refreshService.syncEndReminders(
@@ -928,10 +858,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  /// Yeni kurulumda bildirim izni verildiği an kullanıcı daha önce hiçbir
-  /// alarm tercihi kaydetmediyse gündüz vakitlerini ([defaultOnTimePrayers])
-  /// otomatik açar. Mevcut kullanıcıların ve yedekten dönenlerin ayarlarına
-  /// dokunmaz.
   Future<bool> enableDefaultAlarmsIfUnset() async {
     if (anyAlarmEnabled) return false;
     final prefs = await SharedPreferences.getInstance();
@@ -956,10 +882,11 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void toggleAlarm(String vakit, bool isExactTime, bool value) {
-    if (isExactTime)
+    if (isExactTime) {
       onTimeAlarms[vakit] = value;
-    else
+    } else {
       reminderAlarms[vakit] = value;
+    }
     if (value == false) {
       _stopSound();
     }
@@ -967,7 +894,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     _saveCurrentSettings();
     _rescheduleAlarms();
     if (value == true) {
-      // Hangi vakit olduğu (ibadet bilgisi) gönderilmez
       AppAnalytics.logEvent(
         name: 'alarm_acildi',
         parameters: {'tip': isExactTime ? 'tam_vakit' : 'hatirlatma'},
@@ -1001,8 +927,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     _rescheduleAlarms();
   }
 
-  /// Sesi önizler; çalan sese yeniden dokunmak durdurur, başka ses öncekini keser.
-  /// Kanal yanıtı ses susunca gelir (bitti, durduruldu ya da açılamadı).
   Future<void> playPreview(String soundId) async {
     if (currentlyPlayingSound == soundId) return stopPreview();
     final run = ++_previewRun;
@@ -1017,27 +941,21 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// Çalan önizlemeyi durdurur (alarm alt sayfası kapanınca)
   Future<void> stopPreview() async {
     if (currentlyPlayingSound == null) return;
     _stopSound();
     notifyListeners();
   }
 
-  /// Çalan önizlemeyi susturur; ekranı çağıran yeniler
   void _stopSound() {
     if (currentlyPlayingSound == null) return;
     currentlyPlayingSound = null;
     _device.invokeMethod('stopSound').catchError((Object e) => null);
   }
 
-  // Alarm kurma işleri üst üste binmez: çalışırken gelen istekler bitince tek seferde,
-  // en güncel ayarlarla yeniden çalıştırılır (kapatılan alarm kurulu kalmasın).
-  // Toplu iptal yok: çekmecedeki ezan / "vakit çıkıyor" bildirimleri silinmez.
   Future<void>? _rescheduleRun;
   bool _rescheduleAgain = false;
 
-  /// Alarmları güncel ayarlar ve izinlerle yeniden kurar (üst üste istekler birleşir)
   Future<void> rescheduleAlarms() => _rescheduleAlarms();
 
   Future<void> _rescheduleAlarms() {
@@ -1051,7 +969,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     return run;
   }
 
-  /// Süren alarm kurma işi (ve bekleyen tekrarı) bitince tamamlanır
   @visibleForTesting
   Future<void> get alarmsSettled => _rescheduleRun ?? Future<void>.value();
 
@@ -1066,7 +983,6 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  // Koordinat varsa 5 günlük alarm kurulur: uygulama açılmasa da ezan gelir (ID 0-71)
   Future<void> _doRescheduleAlarms() async {
     if (prayerTimes == null || _currentLoc == null) return;
     try {
@@ -1081,17 +997,31 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
         alarmStream: ezanAlarmStream,
       );
 
+      if (anyAlarmEnabled && !_alarmScheduledLogged) {
+        _alarmScheduledLogged = true;
+        unawaited(
+          AppAnalytics.logEvent(
+            name: 'alarm_kurulum',
+            parameters: {'sonuc': 'basarili'},
+          ),
+        );
+      }
+
       await _scheduleDailyContent();
       await HatimService().syncReminder();
     } catch (e, st) {
+      unawaited(
+        AppAnalytics.logEvent(
+          name: 'alarm_kurulum',
+          parameters: {'sonuc': 'hata'},
+        ),
+      );
       await reportNonFatal(e, st, reason: 'alarmlar kurulamadı (uygulama)');
     }
   }
 
   static const String _batteryAskedKey = 'battery_optimization_asked';
 
-  /// Pil optimizasyonu muafiyeti en fazla bir kez istenir (her açılışta değil);
-  /// MainWrapper izin akışından sonra çağırır
   Future<void> requestBatteryOptimizationOnce() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -1099,7 +1029,13 @@ class HomeViewModel extends ChangeNotifier with WidgetsBindingObserver {
       await prefs.setBool(_batteryAskedKey, true);
       final status = await Permission.ignoreBatteryOptimizations.status;
       if (!status.isGranted) {
-        await Permission.ignoreBatteryOptimizations.request();
+        final result = await Permission.ignoreBatteryOptimizations.request();
+        unawaited(
+          AppAnalytics.logEvent(
+            name: 'pil_optimizasyonu',
+            parameters: {'sonuc': result.isGranted ? 'verildi' : 'reddedildi'},
+          ),
+        );
       }
     } catch (e) {}
   }
