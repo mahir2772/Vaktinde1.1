@@ -21,9 +21,21 @@ class WhatsNew {
   static const String seenKey = 'whats_new_seen';
 
   /// Listenin ait olduğu sürüm
-  static const String version = '1.5.0';
+  static const String version = '1.6.0';
 
   static List<WhatsNewItem> items(AppLocalizations loc) => [
+    (
+      icon: Icons.palette_outlined,
+      title: loc.whatsNewShareCardTitle,
+      subtitle: loc.whatsNewShareCardDesc,
+      feature: AppFeature.fridayMessages,
+    ),
+    (
+      icon: Icons.currency_exchange_outlined,
+      title: loc.whatsNewZakatRatesTitle,
+      subtitle: loc.whatsNewZakatRatesDesc,
+      feature: AppFeature.zakat,
+    ),
     (
       icon: Icons.do_not_disturb_on_outlined,
       title: loc.prayerSilenceTitle,
@@ -35,18 +47,6 @@ class WhatsNew {
       title: loc.whatsNewCityClockTitle,
       subtitle: loc.whatsNewCityClockDesc,
       feature: AppFeature.location,
-    ),
-    (
-      icon: Icons.hourglass_bottom_outlined,
-      title: loc.whatsNewKazaEstTitle,
-      subtitle: loc.whatsNewKazaEstDesc,
-      feature: AppFeature.kaza,
-    ),
-    (
-      icon: Icons.auto_stories_outlined,
-      title: loc.whatsNewOfflineHadithTitle,
-      subtitle: loc.whatsNewOfflineHadithDesc,
-      feature: AppFeature.religiousDays,
     ),
   ];
 

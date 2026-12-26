@@ -2822,4 +2822,51 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get tipPrayerSilenceAction => 'Ayarla';
+
+  @override
+  String get shareCardPreviewTitle => 'Kart tasarımı';
+
+  @override
+  String get shareCardFormatPost => 'Gönderi';
+
+  @override
+  String get shareCardFormatStory => 'Hikâye';
+
+  @override
+  String get shareCardShuffle => 'Karıştır';
+
+  @override
+  String get shareCardFitHint => 'Metin uzun — Hikâye biçimini deneyin';
+
+  @override
+  String get shareThemeEmerald => 'Zümrüt';
+
+  @override
+  String get shareThemeIvory => 'Fildişi';
+
+  @override
+  String get shareThemeMidnight => 'Gece';
+
+  @override
+  String get shareThemeSage => 'Adaçayı';
+
+  @override
+  String get shareThemeTerracotta => 'Toprak';
+
+  @override
+  String get shareThemeGraphite => 'Antrasit';
+
+  @override
+  String get whatsNewShareCardTitle => 'Yeni Paylaşım Kartları';
+
+  @override
+  String get whatsNewShareCardDesc =>
+      '6 farklı tema ve Gönderi/Hikâye biçimiyle ayet, hadis, dua ve Cuma mesajlarını önizleyerek paylaşın';
+
+  @override
+  String get whatsNewZakatRatesTitle => 'Güncel Zekât ve Gümüş Kurları';
+
+  @override
+  String get whatsNewZakatRatesDesc =>
+      'Altın, gram gümüş ve 15 döviz kuru günde 4 kez otomatik yenilenir; çevrimdışı da korunur';
 }

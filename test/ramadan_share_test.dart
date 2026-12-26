@@ -210,13 +210,23 @@ void main() {
       await _pumpCard(tester, DateTime(2027, 2, 20, 15));
       final loc = lookupAppLocalizations(const Locale('tr'));
       await tester.tap(find.byTooltip(loc.share));
-      // Kart çizimi, PNG ve geçici dosya gerçek zaman ister; paylaşımdan sonra
-      // birkaç tur daha: shareAsImage tamamlansın (tekrar paylaşım kilidi)
-      for (var i = 0, after = 0; i < 100 && after < 5; i++) {
+      for (var i = 0; i < 30 && find.text(loc.share).evaluate().isEmpty; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
         );
-        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.byType(ShareCard), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.ensureVisible(find.text(loc.share).last);
+      await tester.pump();
+      await tester.tap(find.text(loc.share).last);
+      for (var i = 0, after = 0; i < 120 && after < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
         if (shared != null) after++;
       }
       expect(shared?.method, 'shareFiles');

@@ -110,7 +110,7 @@ class _AyahSheetState extends State<AyahSheet> {
 
   void _share() {
     final translation = widget.ayah.translation;
-    shareAsImage(
+    showShareCardSheet(
       context,
       title: _reference,
       message: translation ?? widget.ayah.arabic,

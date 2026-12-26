@@ -4939,6 +4939,96 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Ayarla'**
   String get tipPrayerSilenceAction;
+
+  /// No description provided for @shareCardPreviewTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kart tasarımı'**
+  String get shareCardPreviewTitle;
+
+  /// No description provided for @shareCardFormatPost.
+  ///
+  /// In tr, this message translates to:
+  /// **'Gönderi'**
+  String get shareCardFormatPost;
+
+  /// No description provided for @shareCardFormatStory.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hikâye'**
+  String get shareCardFormatStory;
+
+  /// No description provided for @shareCardShuffle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Karıştır'**
+  String get shareCardShuffle;
+
+  /// No description provided for @shareCardFitHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Metin uzun — Hikâye biçimini deneyin'**
+  String get shareCardFitHint;
+
+  /// No description provided for @shareThemeEmerald.
+  ///
+  /// In tr, this message translates to:
+  /// **'Zümrüt'**
+  String get shareThemeEmerald;
+
+  /// No description provided for @shareThemeIvory.
+  ///
+  /// In tr, this message translates to:
+  /// **'Fildişi'**
+  String get shareThemeIvory;
+
+  /// No description provided for @shareThemeMidnight.
+  ///
+  /// In tr, this message translates to:
+  /// **'Gece'**
+  String get shareThemeMidnight;
+
+  /// No description provided for @shareThemeSage.
+  ///
+  /// In tr, this message translates to:
+  /// **'Adaçayı'**
+  String get shareThemeSage;
+
+  /// No description provided for @shareThemeTerracotta.
+  ///
+  /// In tr, this message translates to:
+  /// **'Toprak'**
+  String get shareThemeTerracotta;
+
+  /// No description provided for @shareThemeGraphite.
+  ///
+  /// In tr, this message translates to:
+  /// **'Antrasit'**
+  String get shareThemeGraphite;
+
+  /// No description provided for @whatsNewShareCardTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yeni Paylaşım Kartları'**
+  String get whatsNewShareCardTitle;
+
+  /// No description provided for @whatsNewShareCardDesc.
+  ///
+  /// In tr, this message translates to:
+  /// **'6 farklı tema ve Gönderi/Hikâye biçimiyle ayet, hadis, dua ve Cuma mesajlarını önizleyerek paylaşın'**
+  String get whatsNewShareCardDesc;
+
+  /// No description provided for @whatsNewZakatRatesTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Güncel Zekât ve Gümüş Kurları'**
+  String get whatsNewZakatRatesTitle;
+
+  /// No description provided for @whatsNewZakatRatesDesc.
+  ///
+  /// In tr, this message translates to:
+  /// **'Altın, gram gümüş ve 15 döviz kuru günde 4 kez otomatik yenilenir; çevrimdışı da korunur'**
+  String get whatsNewZakatRatesDesc;
 }
 
 class _AppLocalizationsDelegate

@@ -2926,4 +2926,51 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get tipPrayerSilenceAction => 'Configurer';
+
+  @override
+  String get shareCardPreviewTitle => 'Style de la carte';
+
+  @override
+  String get shareCardFormatPost => 'Publication';
+
+  @override
+  String get shareCardFormatStory => 'Story';
+
+  @override
+  String get shareCardShuffle => 'Aléatoire';
+
+  @override
+  String get shareCardFitHint => 'Texte long — essayez le format Story';
+
+  @override
+  String get shareThemeEmerald => 'Émeraude';
+
+  @override
+  String get shareThemeIvory => 'Ivoire';
+
+  @override
+  String get shareThemeMidnight => 'Nuit';
+
+  @override
+  String get shareThemeSage => 'Sauge';
+
+  @override
+  String get shareThemeTerracotta => 'Argile';
+
+  @override
+  String get shareThemeGraphite => 'Graphite';
+
+  @override
+  String get whatsNewShareCardTitle => 'Nouvelles cartes de partage';
+
+  @override
+  String get whatsNewShareCardDesc =>
+      'Partagez versets, hadiths, invocations et messages du vendredi en 6 thèmes, format Publication ou Story';
+
+  @override
+  String get whatsNewZakatRatesTitle => 'Cours Zakat et argent en direct';
+
+  @override
+  String get whatsNewZakatRatesDesc =>
+      'Or, argent au gramme et 15 devises mis à jour automatiquement 4 fois par jour, avec cache hors ligne';
 }

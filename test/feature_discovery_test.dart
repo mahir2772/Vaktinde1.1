@@ -69,7 +69,7 @@ class _FakeHomeViewModel extends HomeViewModel {
   Future<void> requestBatteryOptimizationOnce() async {}
 }
 
-Future<void> main() async {
+void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -509,16 +509,13 @@ Future<void> main() async {
       }
 
       for (final (title, page) in [
+        (tr.whatsNewShareCardTitle, FridayMessagesView),
+        (tr.whatsNewZakatRatesTitle, ZakatView),
         (tr.prayerSilenceTitle, NotificationSettingsView),
         (tr.whatsNewCityClockTitle, LocationSearchDialog),
-        (tr.whatsNewKazaEstTitle, PrayerTrackerView),
-        (tr.whatsNewOfflineHadithTitle, ReligiousDaysView),
       ]) {
         await openRow(title);
         expect(find.byType(page), findsOneWidget, reason: title);
-        if (title == tr.whatsNewKazaEstTitle) {
-          expect(find.text(tr.missedPrayersInfo), findsOneWidget);
-        }
         navigator(tester).pop();
         await settle(tester);
       }
@@ -693,9 +690,6 @@ Future<void> main() async {
       await finish(tester);
     });
   });
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.reload();
-  expect(prefs.getInt(UsageReviewPrompt.countKey), 3);
 
   group('320dp %130 yazı, taşma yok', () {
     for (final lang in ['tr', 'de', 'ar']) {

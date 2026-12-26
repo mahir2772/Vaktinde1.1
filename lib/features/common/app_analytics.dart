@@ -215,10 +215,16 @@ class AppAnalytics {
     await logEvent(name: 'ozellik_acildi', parameters: {'ekran': feature});
   }
 
-  static Future<void> applyConsent(AnalyticsConsent consent) async {
+  static Future<void> applyConsent(
+    AnalyticsConsent consent, {
+    bool enableCollection = false,
+  }) async {
     final effective = _internalOptOut ? AnalyticsConsent.denied : consent;
     try {
       await consentSink(effective).timeout(const Duration(seconds: 5));
+      if (enableCollection && !_internalOptOut) {
+        await collectionSink(true).timeout(const Duration(seconds: 5));
+      }
     } catch (e) {
       debugPrint('Analytics izni verilemedi: $e');
     }

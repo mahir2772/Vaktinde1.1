@@ -1611,5 +1611,20 @@
     },
     "tipPrayerSilence": "Namazda telefonunuz çalmasın: Namazdayım, vakitlerde ve Cuma namazında telefonu otomatik sessize alır.",
     "tipPrayerSilenceAction": "Ayarla",
-    "prayerSilencePermissionBanner": "Telefonu yalnızca namaz vakitlerinde sessize alıp süre bitince eski hâline döndürmek için bu izin gerekir. Açılan listede Vaktinde'yi bulup izin verin."
+    "prayerSilencePermissionBanner": "Telefonu yalnızca namaz vakitlerinde sessize alıp süre bitince eski hâline döndürmek için bu izin gerekir. Açılan listede Vaktinde'yi bulup izin verin.",
+    "shareCardPreviewTitle": "Kart tasarımı",
+    "shareCardFormatPost": "Gönderi",
+    "shareCardFormatStory": "Hikâye",
+    "shareCardShuffle": "Karıştır",
+    "shareCardFitHint": "Metin uzun — Hikâye biçimini deneyin",
+    "shareThemeEmerald": "Zümrüt",
+    "shareThemeIvory": "Fildişi",
+    "shareThemeMidnight": "Gece",
+    "shareThemeSage": "Adaçayı",
+    "shareThemeTerracotta": "Toprak",
+    "shareThemeGraphite": "Antrasit",
+  "whatsNewShareCardTitle": "Yeni Paylaşım Kartları",
+  "whatsNewShareCardDesc": "6 farklı tema ve Gönderi/Hikâye biçimiyle ayet, hadis, dua ve Cuma mesajlarını önizleyerek paylaşın",
+  "whatsNewZakatRatesTitle": "Güncel Zekât ve Gümüş Kurları",
+  "whatsNewZakatRatesDesc": "Altın, gram gümüş ve 15 döviz kuru günde 4 kez otomatik yenilenir; çevrimdışı da korunur"
 }

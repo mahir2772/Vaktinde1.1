@@ -111,9 +111,13 @@ class AdHelper {
 
   bool _waitingForConsent = false;
 
+  /// Kayıt okunduktan sonra açıklama henüz görülmediyse, boşa reklam indirmeden
+  /// ilk fırsatta doğrudan açıklama gösterilebilir.
+  bool get canShowInfoWithoutAd => _restored && !_infoSeen;
+
   /// Geçiş reklamını yalnızca gösterime uygun olduğunda arka planda yükler
-  /// (ilk 24 saatte, soğuma süresinde ya da günlük sınır dolduğunda istek
-  /// atmaz; gösterilmeyecek reklamı boşuna indirmez).
+  /// ("Reklamlar hakkında" görülmeden, ilk 24 saatte, soğuma süresinde ya da
+  /// günlük sınır dolduğunda istek atmaz; gösterilmeyecek reklamı boşuna indirmez).
   void loadInterstitialAd() {
     if (!_isSupported) return;
     if (_inNewUserGrace(DateTime.now())) return;
@@ -244,9 +248,11 @@ class AdHelper {
         t.difference(installed) < newUserGrace;
   }
 
-  /// Şu an yeni bir geçiş reklamı yüklemeye değer mi: [canShowInterstitial]
-  /// sağlanmıyorsa istek atılmaz.
-  bool canLoadInterstitial([DateTime? now]) => canShowInterstitial(now);
+  /// Şu an yeni bir geçiş reklamı yüklemeye değer mi: açıklama görülmediyse
+  /// (ilk fırsatta reklam yerine açıklama gösterileceği için) ya da
+  /// [canShowInterstitial] sağlanmıyorsa istek atılmaz.
+  bool canLoadInterstitial([DateTime? now]) =>
+      _infoSeen && canShowInterstitial(now);
 
   /// Şu an yeni bir uygulama açılış reklamı yüklemeye değer mi: açıklama
   /// görüldü, ilk 24 saat geçti, 4 saatlik soğuma bitti (soğuma sürerken
@@ -468,6 +474,8 @@ class AdHelper {
       if (showInfoInstead(context, now)) return;
       _interstitialAd!.show();
       markInterstitialShown(now);
+    } else if (AdConsent.canRequestAds.value && canShowInfoWithoutAd) {
+      showInfoInstead(context, now);
     } else {
       loadInterstitialAd(); // Yüklü değilse arkadan yükle
     }

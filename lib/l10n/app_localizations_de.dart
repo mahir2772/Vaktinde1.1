@@ -2907,4 +2907,51 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get tipPrayerSilenceAction => 'Einrichten';
+
+  @override
+  String get shareCardPreviewTitle => 'Kartendesign';
+
+  @override
+  String get shareCardFormatPost => 'Beitrag';
+
+  @override
+  String get shareCardFormatStory => 'Story';
+
+  @override
+  String get shareCardShuffle => 'Zufällig';
+
+  @override
+  String get shareCardFitHint => 'Langer Text — Story-Format testen';
+
+  @override
+  String get shareThemeEmerald => 'Smaragd';
+
+  @override
+  String get shareThemeIvory => 'Elfenbein';
+
+  @override
+  String get shareThemeMidnight => 'Nacht';
+
+  @override
+  String get shareThemeSage => 'Salbei';
+
+  @override
+  String get shareThemeTerracotta => 'Ton';
+
+  @override
+  String get shareThemeGraphite => 'Graphit';
+
+  @override
+  String get whatsNewShareCardTitle => 'Neue Teilkarten';
+
+  @override
+  String get whatsNewShareCardDesc =>
+      'Verse, Hadithe, Bittgebete und Freitagsgrüße in 6 Designs als Beitrag oder Story teilen';
+
+  @override
+  String get whatsNewZakatRatesTitle => 'Aktuelle Zakat- & Silberkurse';
+
+  @override
+  String get whatsNewZakatRatesDesc =>
+      'Gold, Gramm-Silber und 15 Währungen werden 4-mal täglich automatisch aktualisiert – auch offline';
 }

@@ -85,7 +85,7 @@ class AdConsent {
 
   static Future<void> _gatherConsent() async {
     // Önceki oturumdan AB/EEA olduğu biliniyorsa Analytics, UMP sonucuna kadar
-    // izinsiz (Consent Mode v2 varsayılanı)
+    // izinsiz (Consent Mode v2 varsayılanı); AB dışı biliniyorsa izinli başlar.
     await _applyAnalyticsDefault();
     // Önceki oturumda rıza alınmışsa reklamlar beklemeden başlar
     await _startIfAllowed();
@@ -117,19 +117,37 @@ class AdConsent {
         _infoUpdated = true;
         // Bölge artık biliniyor: form açıkken AB/EEA'da Analytics izinsiz
         await _applyAnalyticsConsent();
-        // Gerekirse form gösterilir (kullanıcı kapatınca döner)
-        await ConsentForm.loadAndShowConsentFormIfRequired((formError) {
-          if (formError != null) {
-            debugPrint('UMP formu: ${formError.message}');
-          }
-        });
+        // Gerekirse form gösterilir ve kullanıcı kapatana kadar beklenir
+        final formClosed = Completer<void>();
+        runZonedGuarded(
+          () {
+            ConsentForm.loadAndShowConsentFormIfRequired((formError) {
+              if (formError != null) {
+                debugPrint('UMP formu: ${formError.message}');
+              }
+              if (!formClosed.isCompleted) formClosed.complete();
+            }).catchError((Object e) {
+              debugPrint('UMP form hatası: $e');
+              if (!formClosed.isCompleted) formClosed.complete();
+            });
+          },
+          (error, stack) {
+            debugPrint('UMP form bölge hatası: $error');
+            if (!formClosed.isCompleted) formClosed.complete();
+          },
+        );
+        await formClosed.future.timeout(
+          const Duration(minutes: 10),
+          onTimeout: () {},
+        );
       }
     } catch (e) {
       debugPrint('UMP hatası: $e');
     }
     await _updatePrivacyOptionsStatus();
     // Formdaki seçim (güncellenemediyse önceki oturumun kaydı) Analytics'e
-    await _applyAnalyticsConsent();
+    // uygulanır ve bölge/rıza netleştiyse veri toplama başlatılır.
+    await _applyAnalyticsConsent(enableCollection: true);
     await _startIfAllowed();
   }
 
@@ -174,7 +192,7 @@ class AdConsent {
       debugPrint('UMP izin durumu okunamadı: $e');
     }
     await _updatePrivacyOptionsStatus();
-    await _applyAnalyticsConsent();
+    await _applyAnalyticsConsent(enableCollection: true);
   }
 
   static const MethodChannel _device = MethodChannel('vaktinde/device');
@@ -234,8 +252,8 @@ class AdConsent {
 
   /// Consent Mode v2 varsayılanı (UMP sonucu beklenmeden): önceki oturumdan
   /// rıza gerektiği biliniyorsa (UMP durumu ya da TCF'de GDPR geçerli) tüm
-  /// Analytics izinleri kapanır. Bilinmiyorsa dokunulmaz (SDK son kararı saklar;
-  /// hiç karar yoksa manifest varsayılanı: kapalı).
+  /// Analytics izinleri kapanır. AB dışı olduğu önceki oturumdan biliniyorsa
+  /// izinli başlatılır; bilinmiyorsa ilk açılışta UMP sonucu beklenir.
   static Future<void> _applyAnalyticsDefault() async {
     final requirement = await _consentRequirement();
     final tcf = await _readTcf();
@@ -243,15 +261,27 @@ class AdConsent {
         requirement == ConsentRequirement.required ||
         tcf.gdprApplies == 1) {
       await AppAnalytics.applyConsent(AnalyticsConsent.denied);
+    } else if (requirement == ConsentRequirement.notRequired ||
+        tcf.gdprApplies == 0) {
+      await AppAnalytics.applyConsent(
+        AnalyticsConsent.granted,
+        enableCollection: true,
+      );
     }
   }
 
   /// Analytics izinleri UMP'nin TCF kaydından ([AnalyticsConsent.fromTcf]):
   /// AB/EEA'da kayıt yoksa/okunamazsa kapalı; GDPR dışında açık (UMP
   /// güncellenemediyse sadece TCF'de GDPR'ın geçmediği biliniyorsa)
-  static Future<void> _applyAnalyticsConsent() async {
+  static Future<void> _applyAnalyticsConsent({
+    bool enableCollection = false,
+  }) async {
     final requirement = await _consentRequirement();
     final tcf = await _readTcf();
+    final consentKnown =
+        _infoUpdated ||
+        requirement != ConsentRequirement.unknown ||
+        tcf.gdprApplies != null;
     await AppAnalytics.applyConsent(
       AnalyticsConsent.fromTcf(
         gdprApplies: tcf.gdprApplies,
@@ -259,6 +289,7 @@ class AdConsent {
         requirement: requirement,
         updated: _infoUpdated,
       ),
+      enableCollection: enableCollection && consentKnown,
     );
   }
 

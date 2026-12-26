@@ -1525,5 +1525,20 @@
     },
     "tipPrayerSilence": "Keep your phone silent during prayer: auto DND silences it at prayer times and Jumu'ah, then restores it.",
     "tipPrayerSilenceAction": "Set up",
-    "prayerSilencePermissionBanner": "This permission is only used to silence your phone during prayer times and restore it afterward. Find Vaktinde in the list and allow access."
+    "prayerSilencePermissionBanner": "This permission is only used to silence your phone during prayer times and restore it afterward. Find Vaktinde in the list and allow access.",
+    "shareCardPreviewTitle": "Card design",
+    "shareCardFormatPost": "Post",
+    "shareCardFormatStory": "Story",
+    "shareCardShuffle": "Shuffle",
+    "shareCardFitHint": "Long text — try Story format",
+    "shareThemeEmerald": "Emerald",
+    "shareThemeIvory": "Ivory",
+    "shareThemeMidnight": "Midnight",
+    "shareThemeSage": "Sage",
+    "shareThemeTerracotta": "Clay",
+    "shareThemeGraphite": "Graphite",
+  "whatsNewShareCardTitle": "New Share Cards",
+  "whatsNewShareCardDesc": "Preview and share verses, hadiths, duas, and Friday greetings in 6 themes and Post or Story format",
+  "whatsNewZakatRatesTitle": "Live Zakat & Silver Rates",
+  "whatsNewZakatRatesDesc": "Gold, silver per gram, and 15 currencies update automatically 4 times a day with offline cache"
 }

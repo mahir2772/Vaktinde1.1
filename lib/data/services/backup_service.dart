@@ -174,6 +174,8 @@ abstract final class BackupService {
     'background_image': const _Field(_Kind.text),
     ThemeProvider.textScaleKey: const _Field(_Kind.decimal, _isTextScale),
     _languageKey: const _Field(_Kind.text, _isLanguage),
+    'share_card_theme': const _Field(_Kind.text),
+    'share_card_format': const _Field(_Kind.text),
     // Kur'an: kaldığın yer ve yazı boyutu (sure önbelleği değil), hatim
     QuranService.bookmarkKey: const _Field(_Kind.text),
     QuranService.fontScaleKey: const _Field(_Kind.decimal, _isFinite),

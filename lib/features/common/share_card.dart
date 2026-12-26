@@ -10,19 +10,50 @@ import 'package:ezan_saati/core/ui/ui.dart';
 import 'package:ezan_saati/l10n/app_localizations.dart';
 
 import 'app_analytics.dart';
+import 'share_card_style.dart';
+
+import 'share_card_sheet.dart';
+
+export 'share_card_sheet.dart';
+export 'share_card_style.dart';
 
 /// Paylaşım metninin sonu: "<başlık> · Vaktinde" + kampanyalı Play bağlantısı
 /// ([campaign]: friday / daily / greeting)
 String shareCaption(String title, String campaign) =>
     '$title · Vaktinde\n${AppLinks.playStoreLink(campaign)}';
 
-final RegExp _arabicScript = RegExp(r'[؀-ۿ]');
+final RegExp _arabicLetters = RegExp(
+  r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]',
+);
+final RegExp _latinLetters = RegExp(r'[A-Za-z\u00C0-\u024F]');
 
-bool _isArabic(String text) => _arabicScript.hasMatch(text);
+/// Metnin ağırlıklı olarak Arapça karakterlerden oluşup oluşmadığını kontrol eder.
+/// Karışık metinlerde (ör. Türkçe meal içinde tek Arapça kelime) yönü bozmaz.
+bool _isArabic(String text) {
+  final arabicCount = _arabicLetters.allMatches(text).length;
+  if (arabicCount == 0) return false;
+  final latinCount = _latinLetters.allMatches(text).length;
+  return arabicCount >= latinCount;
+}
 
-/// Paylaşılan resim kartı: 4:5 (360×450; ×3 = 1080×1350 px), marka gradyanı,
-/// küçük başlık, metin (Arapça Amiri ile), altta simge + "Google Play'de
-/// Vaktinde". Renkler temadan bağımsız: resim her cihazda aynı görünür.
+/// Kart metninin seçili formata sığma durumu (önizleme uyarısı için)
+enum ShareCardFitStatus {
+  /// Metin (ve varsa Arapçası) eksiksiz sığdı
+  ok,
+
+  /// Yer darlığından Arapça metin çıkarıldı
+  arabicDropped,
+
+  /// En küçük ölçekte bile sığmadığı için sonu (…) ile kısaltıldı
+  truncated,
+}
+
+/// Paylaşılan resim kartı:
+/// - Varsayılan (`theme == null`, `format == ShareCardFormat.post`): 4:5
+///   (360×450; ×3 = 1080×1350 px) klasik marka gradyanı.
+/// - Temalı (`theme != null`): 6 WCAG-uyumlu tema paleti, kodsal CustomPainter
+///   motifi ve 4:5 (1080×1350) / 9:16 (1080×1920) oran desteği.
+/// Renkler uygulama temasından bağımsızdır: resim her cihazda aynı görünür.
 class ShareCard extends StatelessWidget {
   static const double width = 360;
   static const double height = 450;
@@ -43,6 +74,15 @@ class ShareCard extends StatelessWidget {
   final String? source;
   final String footer;
 
+  /// `null` ise klasik tasarım çizilir (mevcut testlerle tam uyumlu).
+  final ShareCardTheme? theme;
+
+  /// Kart oranı (varsayılan: 4:5 gönderi).
+  final ShareCardFormat format;
+
+  /// Önizleme ekranında metin sığma durumunu bildirmek için (isteğe bağlı).
+  final ValueChanged<ShareCardFitStatus>? onFitStatus;
+
   const ShareCard({
     super.key,
     required this.title,
@@ -50,18 +90,35 @@ class ShareCard extends StatelessWidget {
     this.arabic,
     this.source,
     required this.footer,
+    this.theme,
+    this.format = ShareCardFormat.post,
+    this.onFitStatus,
   });
 
   @override
   Widget build(BuildContext context) {
+    final t = theme;
+    final cardSize = format.size;
+    final fgColor = t?.foreground ?? Colors.white;
+    final titleColor = t?.accent ?? Colors.white.withValues(alpha: 0.85);
+    final accentBarColor = t != null
+        ? t.accent.withValues(alpha: 0.65)
+        : Colors.white.withValues(alpha: 0.5);
+    final sourceColor = t?.secondary ?? Colors.white.withValues(alpha: 0.8);
+    final dividerColor = t != null
+        ? t.ornament.withValues(alpha: t.isDark ? 0.35 : 0.45)
+        : Colors.white.withValues(alpha: 0.2);
+    final footerColor = t?.secondary ?? Colors.white;
+
     // Arapça harfler (başlık, kaynak, altbilgi) de Amiri ile çizilir
     final base = Theme.of(context).textTheme.bodyMedium!.copyWith(
-      color: Colors.white,
+      color: fgColor,
       fontFamilyFallback: const [
         AppTheme.arabicFamily,
         ...AppTheme.fontFallback,
       ],
     );
+
     Widget circle(double size) => Container(
       width: size,
       height: size,
@@ -70,15 +127,20 @@ class ShareCard extends StatelessWidget {
         color: Colors.white.withValues(alpha: 0.06),
       ),
     );
+
+    final isTitleArabic = _isArabic(title);
+
     return SizedBox(
-      width: width,
-      height: height,
+      width: cardSize.width,
+      height: cardSize.height,
       child: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [AppColors.brand, AppColors.darkPrimaryContainer],
+            colors: t != null
+                ? [t.backgroundStart, t.backgroundEnd]
+                : const [AppColors.brand, AppColors.darkPrimaryContainer],
           ),
         ),
         child: Material(
@@ -86,10 +148,19 @@ class ShareCard extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Positioned(top: -80, right: -60, child: circle(220)),
-              Positioned(bottom: -100, left: -70, child: circle(260)),
+              if (t == null) ...[
+                Positioned(top: -80, right: -60, child: circle(220)),
+                Positioned(bottom: -100, left: -70, child: circle(260)),
+              ] else
+                CustomPaint(
+                  painter: t.createPainter(
+                    textDirection: Directionality.of(context),
+                  ),
+                ),
               Padding(
-                padding: const EdgeInsets.all(AppSpacing.xl),
+                padding: t != null
+                    ? format.contentPadding
+                    : const EdgeInsets.all(AppSpacing.xl),
                 child: Column(
                   children: [
                     Text(
@@ -97,18 +168,22 @@ class ShareCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
+                      textDirection: isTitleArabic
+                          ? TextDirection.rtl
+                          : TextDirection.ltr,
                       style: base.copyWith(
-                        fontSize: 15,
+                        fontSize: t != null ? (isTitleArabic ? 16 : 13.5) : 15,
                         fontWeight: FontWeight.w600,
-                        color: Colors.white.withValues(alpha: 0.85),
+                        letterSpacing: t != null && !isTitleArabic ? 0.6 : 0,
+                        color: titleColor,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Container(
-                      width: 36,
-                      height: 3,
+                      width: t != null ? 40 : 36,
+                      height: t != null ? 2 : 3,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.5),
+                        color: accentBarColor,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -119,19 +194,45 @@ class ShareCard extends StatelessWidget {
                         message: message,
                         source: source,
                         base: base,
+                        sourceColor: sourceColor,
+                        onFitStatus: onFitStatus,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     Divider(
                       height: 1,
-                      thickness: 1,
-                      color: Colors.white.withValues(alpha: 0.2),
+                      thickness: t != null ? 0.8 : 1,
+                      indent: t != null ? 24 : 0,
+                      endIndent: t != null ? 24 : 0,
+                      color: dividerColor,
                     ),
                     const SizedBox(height: AppSpacing.md),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Image(image: logo, width: 28, height: 28),
+                        if (t != null)
+                          Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: t.ornament.withValues(
+                                  alpha: t.isDark ? 0.35 : 0.4,
+                                ),
+                                width: 0.8,
+                              ),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: const Image(
+                              image: logo,
+                              width: 24,
+                              height: 24,
+                              fit: BoxFit.cover,
+                            ),
+                          )
+                        else
+                          const Image(image: logo, width: 28, height: 28),
                         const SizedBox(width: AppSpacing.sm),
                         Flexible(
                           child: Text(
@@ -139,8 +240,9 @@ class ShareCard extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: base.copyWith(
-                              fontSize: 14,
+                              fontSize: t != null ? 12.5 : 14,
                               fontWeight: FontWeight.w600,
+                              color: footerColor,
                             ),
                           ),
                         ),
@@ -167,12 +269,16 @@ class _CardText extends StatelessWidget {
   final String message;
   final String? source;
   final TextStyle base;
+  final Color sourceColor;
+  final ValueChanged<ShareCardFitStatus>? onFitStatus;
 
   const _CardText({
     required this.arabic,
     required this.message,
     required this.source,
     required this.base,
+    required this.sourceColor,
+    this.onFitStatus,
   });
 
   @override
@@ -201,7 +307,7 @@ class _CardText extends StatelessWidget {
       // Amiri'nin harfleri küçük: Arapça kaynak (sure adı) biraz büyük
       fontSize: _isArabic(sourceText) ? 16 : 13,
       fontWeight: FontWeight.w500,
-      color: Colors.white.withValues(alpha: 0.8),
+      color: sourceColor,
     );
 
     TextDirection direction(String text) =>
@@ -264,6 +370,17 @@ class _CardText extends StatelessWidget {
             lines++;
           }
           maxLines = lines;
+        }
+
+        if (onFitStatus != null) {
+          final status = fitted == null
+              ? ShareCardFitStatus.truncated
+              : (hasArabic && !fitted.withArabic)
+              ? ShareCardFitStatus.arabicDropped
+              : ShareCardFitStatus.ok;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            onFitStatus!(status);
+          });
         }
 
         return Center(
@@ -358,7 +475,7 @@ class MessageCard extends StatelessWidget {
                 label: Text(loc.shareAsText),
               ),
               FilledButton.tonalIcon(
-                onPressed: () => shareAsImage(
+                onPressed: () => showShareCardSheet(
                   context,
                   title: title,
                   message: message,
@@ -445,19 +562,23 @@ Future<void> shareAsImage(
   String? arabic,
   String? source,
   required String campaign,
+  ShareCardTheme? theme,
+  ShareCardFormat format = ShareCardFormat.post,
 }) async {
   if (_sharingImage) return;
   _sharingImage = true;
   final loc = AppLocalizations.of(context)!;
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final overlay = Overlay.maybeOf(context);
+  final overlay =
+      Overlay.maybeOf(context, rootOverlay: true) ?? Overlay.maybeOf(context);
   final media = MediaQuery.of(
     context,
   ).copyWith(textScaler: TextScaler.noScaling, boldText: false);
+  final cardSize = format.size;
   final boundaryKey = GlobalKey();
   final entry = OverlayEntry(
     builder: (_) => Positioned(
-      left: -ShareCard.width * 3,
+      left: -cardSize.width * 3,
       top: 0,
       child: ExcludeSemantics(
         child: IgnorePointer(
@@ -471,6 +592,8 @@ Future<void> shareAsImage(
                 arabic: arabic,
                 source: source,
                 footer: loc.shareCardFooter,
+                theme: theme,
+                format: format,
               ),
             ),
           ),
@@ -517,7 +640,11 @@ Future<void> shareAsImage(
     unawaited(
       AppAnalytics.logEvent(
         name: 'paylasim',
-        parameters: {'tip': '${campaign}_resim'},
+        parameters: {
+          'tip': '${campaign}_resim',
+          if (theme != null) 'tema': theme.id.id,
+          if (theme != null) 'format': format.id,
+        },
       ),
     );
   } catch (_) {

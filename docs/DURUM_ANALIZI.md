@@ -1,4 +1,10 @@
-# Vaktinde — Durum (Play'de 1.4.0+19; 1.4.1+20 hazır — 21 Kasım 2026)
+# Vaktinde — Durum (Güncel çalışma dalı — 26 Aralık 2026)
+
+## SON DURUM — 26 Aralık 2026 (Yayına hazırlık, 1.000 test yeşil)
+- **Paylaşım Kartı 2.0:** 6 tema (Zümrüt, Fildişi, Gece, Adaçayı, Toprak, Antrasit) × 2 biçim (**Gönderi** 1080×1350 ve **Hikâye** 1080×1920), canlı önizleme alt sayfası (`showShareCardSheet`), Karıştır, tercih kaydı ve uzun metinde Hikâye önerisi; 6 ekranın tamamı bağlı, 5 dil/RTL testli (`test/share_card_v2_test.dart`).
+- **Zekât Kurları (sıfır API key):** CollectAPI ve `--dart-define=COLLECT_API_KEY` tamamen kaldırıldı. Yeni `mahir2772/vaktinde-rates` reposunda GitHub Actions günde 4 kez TCMB + açık piyasa (XAU/XAG) verilerinden `rates.json` üretip GitHub Pages'te yayınlıyor; `EconomyService` GitHub Raw yedek + 7 gün çevrimdışı önbellek ile çalışır, **gram gümüş** fiyatı da artık otomatik dolar (`test/economy_service_test.dart`).
+- **Gerçek cihaz doğrulaması (Honor DNY-NX9, release):** Kilitli ekranda alarm, sessiz/DND testi, Ramazan tarihi simülasyonu, yeni paylaşım kartı ve canlı zekât kurları doğrulandı.
+- **Test & analiz:** `flutter analyze` temiz, `1000/1000` test yeşil. Derleme artık ek parametresiz: `flutter build appbundle --release`.
 
 ## SON DURUM — 1.4.1+20 (21 Kasım 2026)
 - 1.4.0 onaylandı, yayında. Veriler (25 Ekim – 1 Kasım): mağaza görüntüleme → ziyaret ~%7, ziyaret → indirme ~%35;
@@ -183,7 +189,7 @@ Mimari: `CLAUDE.md`. Bu ortamda Android SDK yok (dl.google.com kapalı) → APK 
 | Gizlilik politikası eksik/yanlış | Metin güncellendi (Firebase, konum akışı, AdMob, KVKK) → docs/gizlilik_politikasi.md, Google Sites'ta yayında; Ayarlar > Destek'te bağlantı |
 
 ## Ertelenenler
-- CollectAPI anahtarı: koda yazılamıyor; derlemede `--dart-define=COLLECT_API_KEY=...` verilmezse zekat ekranında canlı kur gelmez. Anahtar yenilenmeli (git geçmişinde açık).
+- ~~CollectAPI anahtarı~~ ✅ **Kaldırıldı (26 Aralık 2026):** Sıfır API anahtarlı `vaktinde-rates` statik JSON yapısına geçildi; eski CollectAPI anahtarı panelden iptal edilebilir.
 
 ## v1.1.0 arayüz yenilemesi ✅ (evrimsel, aynı düzen)
 | Alan | Ne değişti |

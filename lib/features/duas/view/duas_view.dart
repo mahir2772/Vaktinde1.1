@@ -327,7 +327,7 @@ class _DuaActions extends StatelessWidget {
 
   Future<void> _shareImage(BuildContext context) {
     final arabic = dua.arabic.isEmpty ? null : dua.arabic;
-    return shareAsImage(
+    return showShareCardSheet(
       context,
       title: title,
       // Arapça arayüzde (anlam yok) kartın metni Arapçanın kendisi

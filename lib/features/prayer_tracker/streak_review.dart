@@ -18,6 +18,10 @@ class StreakReviewPrompt {
   });
 
   static const String requestedKey = 'review_requested';
+  static const String lastRequestedAtKey = 'review_last_requested_at';
+  static const String requestCountKey = 'review_request_count';
+  static const Duration retryCooldown = Duration(days: 60);
+  static const int maxRequests = 3;
   static const int goalDays = 7;
 
   final PrayerTimesModel? Function() todayTimes;
@@ -81,11 +85,11 @@ class StreakReviewPrompt {
     if (!_active || _done || _requestedThisRun) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(requestedKey) ?? false) {
+      final now = DateTime.now();
+      if (_reviewBlocked(prefs, now)) {
         _done = true;
         return;
       }
-      final now = DateTime.now();
       final service = PrayerTrackerService();
       final replacementsBefore = PrayerTrackerService.replacements;
       final log = await service.loadLog();
@@ -112,6 +116,7 @@ class StreakReviewPrompt {
           reachedGoal(before: before, after: streak)) {
         _done = await _requestReview(
           prefs,
+          now: now,
           tip: 'seri',
           delay: delay,
           canShow: () => _active && _calmForeground(canPrompt),
@@ -184,12 +189,13 @@ class UsageReviewPrompt {
     }
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(StreakReviewPrompt.requestedKey) ?? false) {
+      final now = _clock();
+      if (_reviewBlocked(prefs, now)) {
         _done = true;
         return;
       }
       if (!_inForeground()) return;
-      final today = PrayerTracker.epochDay(_clock());
+      final today = PrayerTracker.epochDay(now);
       final before = prefs.getInt(countKey) ?? 0;
       final opens = (prefs.getInt(opensCountKey) ?? 0) + 1;
       final open = onOpen(
@@ -209,6 +215,7 @@ class UsageReviewPrompt {
       if (open.ask) {
         _done = await _requestReview(
           prefs,
+          now: now,
           tip: 'kullanim',
           delay: delay,
           canShow: () => _lifecycle != null && _calmForeground(canPrompt),
@@ -218,6 +225,21 @@ class UsageReviewPrompt {
       debugPrint('Değerlendirme isteği yapılamadı: $e');
     }
   }
+}
+
+bool _reviewBlocked(SharedPreferences prefs, DateTime now) {
+  final lastAt = prefs.getInt(StreakReviewPrompt.lastRequestedAtKey);
+  if (lastAt != null) {
+    final count = prefs.getInt(StreakReviewPrompt.requestCountKey) ?? 1;
+    if (count >= StreakReviewPrompt.maxRequests) return true;
+    final elapsed = now.millisecondsSinceEpoch - lastAt;
+    if (elapsed >= 0 &&
+        elapsed < StreakReviewPrompt.retryCooldown.inMilliseconds) {
+      return true;
+    }
+    return false;
+  }
+  return prefs.getBool(StreakReviewPrompt.requestedKey) ?? false;
 }
 
 bool _inForeground() {
@@ -230,6 +252,7 @@ bool _calmForeground(bool Function()? canPrompt) =>
 
 Future<bool> _requestReview(
   SharedPreferences prefs, {
+  required DateTime now,
   required String tip,
   required Duration delay,
   required bool Function() canShow,
@@ -249,7 +272,15 @@ Future<bool> _requestReview(
   }
   if (!canShow() || StreakReviewPrompt._requestedThisRun) return false;
   StreakReviewPrompt._requestedThisRun = true;
-  await prefs.setBool(StreakReviewPrompt.requestedKey, true);
+  final nextCount = (prefs.getInt(StreakReviewPrompt.requestCountKey) ?? 0) + 1;
+  await Future.wait([
+    prefs.setBool(StreakReviewPrompt.requestedKey, true),
+    prefs.setInt(
+      StreakReviewPrompt.lastRequestedAtKey,
+      now.millisecondsSinceEpoch,
+    ),
+    prefs.setInt(StreakReviewPrompt.requestCountKey, nextCount),
+  ]);
   try {
     await review.requestReview();
     unawaited(

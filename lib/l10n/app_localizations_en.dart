@@ -2897,4 +2897,51 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tipPrayerSilenceAction => 'Set up';
+
+  @override
+  String get shareCardPreviewTitle => 'Card design';
+
+  @override
+  String get shareCardFormatPost => 'Post';
+
+  @override
+  String get shareCardFormatStory => 'Story';
+
+  @override
+  String get shareCardShuffle => 'Shuffle';
+
+  @override
+  String get shareCardFitHint => 'Long text — try Story format';
+
+  @override
+  String get shareThemeEmerald => 'Emerald';
+
+  @override
+  String get shareThemeIvory => 'Ivory';
+
+  @override
+  String get shareThemeMidnight => 'Midnight';
+
+  @override
+  String get shareThemeSage => 'Sage';
+
+  @override
+  String get shareThemeTerracotta => 'Clay';
+
+  @override
+  String get shareThemeGraphite => 'Graphite';
+
+  @override
+  String get whatsNewShareCardTitle => 'New Share Cards';
+
+  @override
+  String get whatsNewShareCardDesc =>
+      'Preview and share verses, hadiths, duas, and Friday greetings in 6 themes and Post or Story format';
+
+  @override
+  String get whatsNewZakatRatesTitle => 'Live Zakat & Silver Rates';
+
+  @override
+  String get whatsNewZakatRatesDesc =>
+      'Gold, silver per gram, and 15 currencies update automatically 4 times a day with offline cache';
 }

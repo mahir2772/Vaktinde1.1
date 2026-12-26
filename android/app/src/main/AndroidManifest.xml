@@ -3,7 +3,8 @@
     package="com.mmdigital.vaktinde">
 
     <uses-permission android:name="android.permission.INTERNET"/>
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Yalnızca yaklaşık konum (il/ilçe ve kıble için yeterli); eklentilerin tam konum eklemesini engelle -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
@@ -35,6 +36,8 @@
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-4975388193054410~3263720480"/>
 
+        <!-- first_open ve ilk oturum olayları UMP/Consent sonucu netleşmeden izinsiz tetiklenmesin -->
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false"/>
         <meta-data android:name="google_analytics_default_allow_analytics_storage" android:value="false"/>
         <meta-data android:name="google_analytics_default_allow_ad_storage" android:value="false"/>
         <meta-data android:name="google_analytics_default_allow_ad_user_data" android:value="false"/>

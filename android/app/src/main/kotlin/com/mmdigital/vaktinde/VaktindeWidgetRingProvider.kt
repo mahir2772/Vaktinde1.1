@@ -47,19 +47,20 @@ class VaktindeWidgetRingProvider : VaktindeWidgetProvider() {
         private const val MIN_RING_DP = 72
 
         fun state(data: SharedPreferences, now: Calendar): State {
+            val cityNow = PrayerWidgetData.cityCalendar(data, now)
             val day = PrayerWidgetData.today(data, now)
             val next = PrayerWidgetData.nextPrayer(data, day, now)
             if (next == null || next.time <= 0L) return State(null)
             val nowMs = now.timeInMillis
-            val timeText = if (next.time == PrayerWidgetData.timeMs(day.times[next.index], 0, now)) {
+            val timeText = if (next.time == PrayerWidgetData.timeMs(day.times[next.index], 0, cityNow)) {
                 day.texts[next.index]
             } else {
                 day.nextImsakText
             }
             // Önceki vakit: sıradakinden önceki en geç vakit (nextPrayer'ın 1 sn payıyla); imsaktan
             // önce dünün yatsısı (dünün seti yok: bugünkü saati, dün)
-            val previous = (day.times.map { PrayerWidgetData.timeMs(it, 0, now) } +
-                PrayerWidgetData.timeMs(day.times[5], -1, now))
+            val previous = (day.times.map { PrayerWidgetData.timeMs(it, 0, cityNow) } +
+                PrayerWidgetData.timeMs(day.times[5], -1, cityNow))
                 .filter { it in 1..nowMs + 1000L }
                 .maxOrNull() ?: return State(next, timeText, 0, next.time)
             val span = next.time - previous

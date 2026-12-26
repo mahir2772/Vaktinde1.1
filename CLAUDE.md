@@ -164,7 +164,10 @@ lib/
       quran_service         sure çekme (alquran.cloud, quran-uthmani + meal), Besmele 1. ayetten ayrılır (1 ve 9 hariç),
                             önbellek SharedPreferences (en çok 10 sure / 400k karakter, LRU; yer imli sure korunur),
                             'quran_bookmark' {surah, ayah}, 'quran_font_scale' 0.8–1.6
-      economy_service       CollectAPI altın/döviz (zekat için) — anahtar `--dart-define=COLLECT_API_KEY`, yoksa canlı kur atlanır.
+      economy_service       Sıfır API anahtarlı zekât kur servisi: GitHub Actions ile günde 4 kez TCMB + açık piyasa (XAU/XAG)
+                            verisinden üretilen statik JSON (`https://mahir2772.github.io/vaktinde-rates/rates.json` + GitHub Raw
+                            yedek) üzerinden 14 altın/ziynet türü, gram gümüş (`silverGramKey`) ve 15 dövizi hesaplar; çevrimdışı
+                            durumda `SharedPreferences` (`zakat_rates_cache_v1`) içindeki en fazla 7 günlük önbelleği kullanır.
                             Zekât tutar alanları AmountInputFormatter (zakat_view.dart): yazarken binlik ayraç (tr/de/fr "100.000,5",
                             en/ar "100,000.5"), kurlar format() ile; okuma parseAmount (her iki biçim)
       http_client           httpGet(): tüm dış isteklerde 10 sn timeout
@@ -322,9 +325,13 @@ lib/
                                            → StoryDetailView. Peygamber kıssaları sadece Kur'an'ın anlattığı (ayet aralıkları Tanzil'de ad
                                            geçişiyle doğrulandı), hadisler Buhârî numarasıyla; âlimler ve gençlik yılları DİA maddeleri.
                                            Test: test/stories_test.dart
-    common/share_card.dart                 ShareCard (1080×1350 PNG, teal, Amiri, "Google Play'de Vaktinde") + shareAsImage/
-                                           shareAsText (metin sonuna AppLinks.playStoreLink(kampanya)) + MessageCard (Cuma, tebrik)
-                                           + SheetMessenger (alt sayfada SnackBar). Kampanyalar: friday/daily/greeting/invite/dua/iftar/quran
+    common/share_card*.dart                ShareCard 2.0 (`share_card.dart`, `share_card_style.dart`, `share_card_sheet.dart`):
+                                           6 `CustomPainter` teması (Zümrüt, Fildişi, Gece, Adaçayı, Toprak, Antrasit) × 2 oran
+                                           (Gönderi 1080×1350, Hikâye 1080×1920), canlı önizleme alt sayfası (`showShareCardSheet`:
+                                           tema seçici, Karıştır, Gönderi/Hikâye geçişi, uzun metinde Hikâye önerisi, tercihler
+                                           `share_card_theme`/`share_card_format`), Amiri + 5 dil/RTL. 6 paylaşım noktası bağlı:
+                                           Günün Ayeti/Hadisi, MessageCard (Cuma/tebrik), Dualar, Ramazan kartı, Sure okuyucu, Ayet
+                                           alt sayfası. `shareAsImage`/`shareAsText` sonuna `AppLinks.playStoreLink(kampanya)` ekler.
     religious_days/view/religious_days_view.dart  "Tebrik gönder" alt sayfası (assets/data/greetings_<dil>.json,
                                            JsonService.getGreetings; gün yaklaşırken ve 3 gün sonrasına kadar; Regaib + Üç Aylar)
     settings/view/backup_setting.dart      Ayarlar > Yedekleme: data/services/backup_service.dart — {app, version 1, created, data};
@@ -355,8 +362,8 @@ lib/
                                            vendorOf ≠ generic: Xiaomi/Huawei/OPPO/vivo/Samsung/Transsion → Bildirim Kontrolü rehberi)
     app_guide/                             Uygulamayı Tanı (Ayarlar > Destek ilk satır): "Tanıtım turunu tekrar izle" + Yazı Boyutu,
                                            gruplu özellik listesi (Bildirim Ayarları, Hatim dahil), satır ilgili ekranı açar (AppFeature);
-                                           whats_new.dart Yenilikler 1.3.0: Hatim, Kur'an, Yazı Boyutu, Cuma Bildirimi, widget'lar,
-                                           Durdur (5-6 satır; yeni sürümde liste + version değişir)
+                                           whats_new.dart Yenilikler 1.6.0: Paylaşım Kartı 2.0, Güncel Zekât/Gümüş Kurları,
+                                           Namazdayım, Şehir Saati (4-6 satır; yeni sürümde liste + version değişir)
     common/{language,theme}_provider.dart  ThemeProvider: arka plan listesi tek yer (plainBackgrounds = sade: renk geçişi + silik 8 köşeli
                                            yıldız, ~8 KB webp, Görünüm'de ilk sırada; mosqueBackgrounds/kaabaBackgrounds); validBackground:
                                            eski .jpg → .webp, bilinmeyen (bg_quran) silinir; main.dart arka planı errorBuilder ile düşer.
@@ -428,7 +435,7 @@ Tüm ID'ler `common/ad_helper.dart` → `AdIds` içinde; `kReleaseMode` ile debu
 
 ## Build / yayın
 - `pubspec.yaml` version `x.y.z+build` → versionCode. Play'e her yüklemede build numarası artmalı.
-- İmza: `android/key.properties` (+ .jks) git'te yok, yerelde olmalı. `flutter build appbundle --release --dart-define=COLLECT_API_KEY=<anahtar>` (README; yoksa zekatta canlı kur yok; anahtar repoya ve sohbete girmez).
+- İmza: `android/key.properties` (+ .jks) git'te yok, yerelde olmalı. `flutter build appbundle --release` (ek `--dart-define` gerekmez; zekât kurları `vaktinde-rates` statik JSON'undan gelir).
 - Crashlytics gradle plugin: root `build.gradle.kts` classpath + app `plugins`.
 - R8 (1.1.2+): release'de `isMinifyEnabled = true` (küçültme + optimizasyon + karartma; Play "DEX kodu optimizasyonu",
   son tarih Şub 2027), `proguard-android-optimize.txt` + `android/app/proguard-rules.pro`: `-keep class com.dexterous.** { *; }`

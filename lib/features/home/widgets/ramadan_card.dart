@@ -181,7 +181,7 @@ class _RamadanCardState extends State<RamadanCard> {
       remaining: _remaining,
       place: cityLabel(home?.city, home?.district),
     );
-    await shareAsImage(
+    await showShareCardSheet(
       context,
       title: content.title,
       message: content.message,

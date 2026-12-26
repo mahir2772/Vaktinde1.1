@@ -64,6 +64,7 @@ class NotificationUpdater : BroadcastReceiver() {
             val views = RemoteViews(context.packageName, R.layout.custom_notification)
 
             val now = Calendar.getInstance()
+            val cityNow = PrayerWidgetData.cityCalendar(widgetData, now)
             // Gün dönmüşse yarının seti, yatsıdan sonra yarının imsakı
             val day = PrayerWidgetData.today(widgetData, now)
 
@@ -78,7 +79,7 @@ class NotificationUpdater : BroadcastReceiver() {
             // Günün altı vakti; sıradaki kalın. Yatsıdan sonra sıradaki yarının imsakı: o sütunda onun saati
             val nextIndex = if (nextPrayer != null && nextPrayer.time > 0L) nextPrayer.index else -1
             val texts = day.texts.toMutableList()
-            if (nextIndex == 0 && PrayerWidgetData.timeMs(day.times[0], 0, now) <= currentTime) {
+            if (nextIndex == 0 && PrayerWidgetData.timeMs(day.times[0], 0, cityNow) <= currentTime) {
                 texts[0] = day.nextImsakText
             }
             for (i in 0 until minOf(texts.size, TIME_IDS.size)) {
@@ -108,9 +109,9 @@ class NotificationUpdater : BroadcastReceiver() {
             // Bildirime tıklanınca uygulamayı açacak intent
             val launchIntent = Intent(context, MainActivity::class.java)
             val pendingIntent = PendingIntent.getActivity(context, 0, launchIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            
+
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            
+
             val builder = android.app.Notification.Builder(context, "vaktinde_sticky_channel")
                 .setSmallIcon(R.mipmap.launcher_icon)
                 .setStyle(android.app.Notification.DecoratedCustomViewStyle())

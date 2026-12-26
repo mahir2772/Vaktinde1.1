@@ -66,13 +66,14 @@ class VaktindeWidgetRamadanProvider : VaktindeWidgetProvider() {
          */
         fun state(data: SharedPreferences, now: Calendar): State {
             if (!PrayerWidgetData.hasTimes(data)) return State(Mode.NONE)
+            val cityNow = PrayerWidgetData.cityCalendar(data, now)
             val day = PrayerWidgetData.today(data, now)
-            val imsak = PrayerWidgetData.timeMs(day.times[0], 0, now)
-            val aksam = PrayerWidgetData.timeMs(day.times[4], 0, now)
-            val nextImsak = PrayerWidgetData.timeMs(day.nextImsak, 1, now)
-            val today = PrayerWidgetData.epochDay(PrayerWidgetData.dateKey(now))
+            val imsak = PrayerWidgetData.timeMs(day.times[0], 0, cityNow)
+            val aksam = PrayerWidgetData.timeMs(day.times[4], 0, cityNow)
+            val nextImsak = PrayerWidgetData.timeMs(day.nextImsak, 1, cityNow)
+            val today = PrayerWidgetData.epochDay(PrayerWidgetData.dateKey(cityNow))
             if (imsak == 0L || aksam == 0L || nextImsak == 0L || today == null) return State(Mode.NONE)
-            val midnight = PrayerWidgetData.timeMs("00:00", 1, now)
+            val midnight = PrayerWidgetData.timeMs("00:00", 1, cityNow)
             val nowMs = now.timeInMillis
             // En az 1 sn sonra (PrayerWidgetData.nextPrayer ile aynı sınır)
             fun ahead(time: Long) = time > nowMs + 1000L

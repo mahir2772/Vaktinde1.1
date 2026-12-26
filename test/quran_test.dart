@@ -40,6 +40,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
+import 'package:ezan_saati/features/duas/dua_data.dart';
 
 final String _surahsJson = File('assets/data/surahs.json').readAsStringSync();
 final List<Surah> _surahs = QuranService.parseSurahs(_surahsJson);
@@ -1283,6 +1284,7 @@ void main() {
       // Hatim: sayfa tablosu ve Ramazan takvimi uygulama boyu önbelleklenir
       await HatimService.loadPages();
       await loadRamadanCalendar();
+      await DuaLibrary.load();
     });
 
     setUp(() {
@@ -1868,11 +1870,23 @@ void main() {
 
       // Resimli paylaş (kampanya quran)
       await tester.tap(inSheet(find.text(loc.shareAsImage)));
-      for (var i = 0; i < 100 && shared == null; i++) {
+      for (var i = 0; i < 30 && find.text(loc.share).evaluate().isEmpty; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
         );
-        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.ensureVisible(find.text(loc.share).last);
+      await tester.pump();
+      await tester.tap(find.text(loc.share).last);
+      for (var i = 0, after = 0; i < 120 && after < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        if (shared != null) after++;
       }
       expect(shared?.method, 'shareFiles');
       expect(
@@ -2490,12 +2504,23 @@ void main() {
           matching: find.byTooltip(loc.quranShareAyah),
         ),
       );
-      // Kart çizimi, PNG ve geçici dosya gerçek zaman ister
-      for (var i = 0; i < 100 && shared == null; i++) {
+      for (var i = 0; i < 30 && find.text(loc.share).evaluate().isEmpty; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
         );
-        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.ensureVisible(find.text(loc.share).last);
+      await tester.pump();
+      await tester.tap(find.text(loc.share).last);
+      for (var i = 0, after = 0; i < 120 && after < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        if (shared != null) after++;
       }
       expect(shared?.method, 'shareFiles');
       expect(

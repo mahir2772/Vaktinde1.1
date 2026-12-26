@@ -23,8 +23,19 @@ class LocationService {
       return null;
     }
 
-    // Konumu getir
-    return await Geolocator.getCurrentPosition();
+    // Yalnızca yaklaşık konum (ACCESS_COARSE_LOCATION) ile uyumlu doğruluk
+    try {
+      return await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.medium,
+        timeLimit: const Duration(seconds: 15),
+      );
+    } catch (_) {
+      try {
+        return await Geolocator.getLastKnownPosition();
+      } catch (_) {
+        return null;
+      }
+    }
   }
 
   /// Manuel seçilen il/ilçenin koordinatı (cihaz geocoder'ı, internet ister).

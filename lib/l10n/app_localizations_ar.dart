@@ -2935,4 +2935,51 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get tipPrayerSilenceAction => 'إعداد';
+
+  @override
+  String get shareCardPreviewTitle => 'تصميم البطاقة';
+
+  @override
+  String get shareCardFormatPost => 'منشور';
+
+  @override
+  String get shareCardFormatStory => 'قصة';
+
+  @override
+  String get shareCardShuffle => 'عشوائي';
+
+  @override
+  String get shareCardFitHint => 'النص طويل — جرّب مقاس القصة';
+
+  @override
+  String get shareThemeEmerald => 'زمردي';
+
+  @override
+  String get shareThemeIvory => 'عاجي';
+
+  @override
+  String get shareThemeMidnight => 'ليلي';
+
+  @override
+  String get shareThemeSage => 'مريمية';
+
+  @override
+  String get shareThemeTerracotta => 'طيني';
+
+  @override
+  String get shareThemeGraphite => 'جرافيت';
+
+  @override
+  String get whatsNewShareCardTitle => 'بطاقات مشاركة جديدة';
+
+  @override
+  String get whatsNewShareCardDesc =>
+      'شارك الآيات والأحاديث والأدعية ورسائل الجمعة بـ 6 تصاميم ومقاس منشور أو قصة مع معاينة فورية';
+
+  @override
+  String get whatsNewZakatRatesTitle => 'أسعار الزكاة والفضة التلقائية';
+
+  @override
+  String get whatsNewZakatRatesDesc =>
+      'تحديث تلقائي لأسعار الذهب وجرام الفضة و15 عملة 4 مرات يومياً مع حفظ للاستخدام دون إنترنت';
 }

@@ -92,6 +92,7 @@ class _MainWrapperState extends State<MainWrapper> with WidgetsBindingObserver {
     _usagePrompt = UsageReviewPrompt(canPrompt: _canPromptReview);
     AdHelper.instance.startupWindowOpen = () => !_canPromptReview();
     AdHelper.instance.appOpenSuppressed = _isAppOpenSuppressed;
+    unawaited(AdHelper.instance.restoreLog());
     HomeView.alarmsTabRequests.addListener(_showHomeTab);
     MainTabRequests.attach(_showTab);
     TourRequests.replays.addListener(_replayTour);

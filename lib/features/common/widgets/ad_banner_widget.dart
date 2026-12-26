@@ -1,10 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import '../ad_consent.dart';
 import '../ad_helper.dart';
 
-/// Standart banner (320x50). Reklam rızası/SDK hazır olunca yüklenir;
-/// yüklenemezse yer kaplamaz.
+/// Anchored adaptive banner (genişliğe göre otomatik boyut; alınamazsa 320x50).
+/// Reklam rızası/SDK hazır olunca yüklenir; yüklenemezse yer kaplamaz.
 class AdBannerWidget extends StatefulWidget {
   /// Varsayılan: iç ekran banner'ı
   final String? adUnitId;
@@ -18,42 +20,74 @@ class AdBannerWidget extends StatefulWidget {
 class _AdBannerWidgetState extends State<AdBannerWidget> {
   BannerAd? _bannerAd;
   bool _isLoaded = false;
+  bool _loading = false;
 
   @override
   void initState() {
     super.initState();
-    if (AdConsent.canRequestAds.value) {
-      _loadAd();
-    } else {
+    if (!AdConsent.canRequestAds.value) {
       AdConsent.canRequestAds.addListener(_onConsentChanged);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AdConsent.canRequestAds.value && _bannerAd == null && !_loading) {
+      unawaited(_loadAd());
     }
   }
 
   void _onConsentChanged() {
     if (!AdConsent.canRequestAds.value || !mounted) return;
     AdConsent.canRequestAds.removeListener(_onConsentChanged);
-    _loadAd();
+    unawaited(_loadAd());
   }
 
-  void _loadAd() {
-    if (_bannerAd != null) return;
+  Future<void> _loadAd() async {
+    if (_bannerAd != null || _loading) return;
+    _loading = true;
     try {
-      _bannerAd = BannerAd(
+      final width = MediaQuery.sizeOf(context).width.truncate();
+      AdSize size = AdSize.banner;
+      if (width > 0) {
+        try {
+          final adaptive =
+              await AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(
+                width,
+              );
+          if (adaptive != null) size = adaptive;
+        } catch (_) {}
+      }
+      if (!mounted || !AdConsent.canRequestAds.value || _bannerAd != null) {
+        _loading = false;
+        return;
+      }
+      final ad = BannerAd(
         adUnitId: widget.adUnitId ?? AdIds.innerBanner,
         request: const AdRequest(),
-        size: AdSize.banner,
+        size: size,
         listener: BannerAdListener(
-          onAdLoaded: (ad) {
-            if (mounted) setState(() => _isLoaded = true);
+          onAdLoaded: (loaded) {
+            _loading = false;
+            if (mounted && identical(_bannerAd, loaded)) {
+              setState(() => _isLoaded = true);
+            } else {
+              loaded.dispose();
+            }
           },
-          onAdFailedToLoad: (ad, err) {
+          onAdFailedToLoad: (failed, err) {
+            _loading = false;
             debugPrint('Banner yüklenemedi: $err');
-            ad.dispose();
-            if (identical(_bannerAd, ad)) _bannerAd = null;
+            failed.dispose();
+            if (identical(_bannerAd, failed)) _bannerAd = null;
           },
         ),
-      )..load();
+      );
+      _bannerAd = ad;
+      await ad.load();
     } catch (e) {
+      _loading = false;
       debugPrint('Banner oluşturulamadı: $e');
       _bannerAd = null;
     }
@@ -63,6 +97,7 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
   void dispose() {
     AdConsent.canRequestAds.removeListener(_onConsentChanged);
     _bannerAd?.dispose();
+    _bannerAd = null;
     super.dispose();
   }
 

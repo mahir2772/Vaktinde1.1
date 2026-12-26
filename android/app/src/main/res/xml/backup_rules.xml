@@ -9,4 +9,7 @@
     <exclude domain="database" path="google_app_measurement_local.db-journal" />
     <exclude domain="sharedpref" path="com.google.android.gms.appid.xml" />
     <exclude domain="sharedpref" path="com.google.android.gms.measurement.prefs.xml" />
+    <exclude domain="sharedpref" path="VaktindePrayerSilence.xml" />
+    <exclude domain="sharedpref" path="vaktinde_widget_state.xml" />
+    <exclude domain="sharedpref" path="com.mmdigital.vaktinde_preferences.xml" />
 </full-backup-content>

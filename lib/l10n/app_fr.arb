@@ -1525,5 +1525,20 @@
     },
     "tipPrayerSilence": "Ne soyez plus dérangé pendant la prière : le mode En prière met votre téléphone en silencieux automatiquement.",
     "tipPrayerSilenceAction": "Configurer",
-    "prayerSilencePermissionBanner": "Cette autorisation sert uniquement à mettre le téléphone en silencieux pendant la prière puis à rétablir le son. Sélectionnez Vaktinde dans la liste."
+    "prayerSilencePermissionBanner": "Cette autorisation sert uniquement à mettre le téléphone en silencieux pendant la prière puis à rétablir le son. Sélectionnez Vaktinde dans la liste.",
+    "shareCardPreviewTitle": "Style de la carte",
+    "shareCardFormatPost": "Publication",
+    "shareCardFormatStory": "Story",
+    "shareCardShuffle": "Aléatoire",
+    "shareCardFitHint": "Texte long — essayez le format Story",
+    "shareThemeEmerald": "Émeraude",
+    "shareThemeIvory": "Ivoire",
+    "shareThemeMidnight": "Nuit",
+    "shareThemeSage": "Sauge",
+    "shareThemeTerracotta": "Argile",
+    "shareThemeGraphite": "Graphite",
+  "whatsNewShareCardTitle": "Nouvelles cartes de partage",
+  "whatsNewShareCardDesc": "Partagez versets, hadiths, invocations et messages du vendredi en 6 thèmes, format Publication ou Story",
+  "whatsNewZakatRatesTitle": "Cours Zakat et argent en direct",
+  "whatsNewZakatRatesDesc": "Or, argent au gramme et 15 devises mis à jour automatiquement 4 fois par jour, avec cache hors ligne"
 }

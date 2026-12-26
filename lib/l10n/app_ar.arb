@@ -1526,5 +1526,20 @@
     },
     "tipPrayerSilence": "لا يدع هاتفك يرن أثناء الصلاة: يضبط وضع «أنا في الصلاة» الهاتف على الصامت تلقائياً في الأوقات ويوم الجمعة.",
     "tipPrayerSilenceAction": "إعداد",
-    "prayerSilencePermissionBanner": "يُستخدم هذا الإذن فقط لكتم صوت الهاتف أثناء أوقات الصلاة وإعادته تلقائيًا بعدها. ابحث عن Vaktinde في القائمة وفعّل الإذن."
+    "prayerSilencePermissionBanner": "يُستخدم هذا الإذن فقط لكتم صوت الهاتف أثناء أوقات الصلاة وإعادته تلقائيًا بعدها. ابحث عن Vaktinde في القائمة وفعّل الإذن.",
+    "shareCardPreviewTitle": "تصميم البطاقة",
+    "shareCardFormatPost": "منشور",
+    "shareCardFormatStory": "قصة",
+    "shareCardShuffle": "عشوائي",
+    "shareCardFitHint": "النص طويل — جرّب مقاس القصة",
+    "shareThemeEmerald": "زمردي",
+    "shareThemeIvory": "عاجي",
+    "shareThemeMidnight": "ليلي",
+    "shareThemeSage": "مريمية",
+    "shareThemeTerracotta": "طيني",
+    "shareThemeGraphite": "جرافيت",
+  "whatsNewShareCardTitle": "بطاقات مشاركة جديدة",
+  "whatsNewShareCardDesc": "شارك الآيات والأحاديث والأدعية ورسائل الجمعة بـ 6 تصاميم ومقاس منشور أو قصة مع معاينة فورية",
+  "whatsNewZakatRatesTitle": "أسعار الزكاة والفضة التلقائية",
+  "whatsNewZakatRatesDesc": "تحديث تلقائي لأسعار الذهب وجرام الفضة و15 عملة 4 مرات يومياً مع حفظ للاستخدام دون إنترنت"
 }

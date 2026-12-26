@@ -153,6 +153,46 @@ void main() {
     expect(ads.canShowAppOpen(DateTime(2026, 11, 22, 10)), isTrue);
   });
 
+  test('geçiş reklamı ön yüklemesi: açıklama görülmeden, ilk 24 saatte ve '
+      'soğumada istek atmaz', () async {
+    final ads = AdHelper.instance..debugReset();
+    addTearDown(ads.debugReset);
+    SharedPreferences.setMockInitialValues({});
+
+    final installed = DateTime(2026, 11, 20, 10);
+    ads.installTime = installed;
+    final day1 = installed.add(const Duration(hours: 25));
+
+    // Açıklama henüz görülmedi: boşa reklam indirilmez
+    await ads.restoreLog();
+    expect(ads.canShowInterstitial(day1), isTrue);
+    expect(ads.canLoadInterstitial(day1), isFalse);
+    expect(ads.canShowInfoWithoutAd, isTrue);
+
+    // Açıklama görüldükten sonra ön yükleme açılır
+    ads.debugReset();
+    ads.installTime = installed;
+    SharedPreferences.setMockInitialValues({AdHelper.infoSeenKey: true});
+    await ads.restoreLog();
+    expect(ads.canShowInfoWithoutAd, isFalse);
+    expect(
+      ads.canLoadInterstitial(installed.add(const Duration(hours: 23))),
+      isFalse,
+    );
+    expect(ads.canLoadInterstitial(day1), isTrue);
+
+    // Soğumada ön yükleme yapılmaz
+    ads.markInterstitialShown(day1);
+    expect(
+      ads.canLoadInterstitial(day1.add(const Duration(minutes: 2))),
+      isFalse,
+    );
+    expect(
+      ads.canLoadInterstitial(day1.add(const Duration(minutes: 5))),
+      isTrue,
+    );
+  });
+
   testWidgets('Araçlar: Ayarlar, Dualar, Namaz Hocası ve Yakındaki Camiler '
       'reklamsız, araçlar geçiş reklamıyla açılır', (tester) async {
     // Dualar / Namaz Hocası varlıkları gerçek bölgede yüklenir (önbellekli

@@ -305,7 +305,7 @@ class _ReadingContentState extends State<_ReadingContent> {
     campaign: 'daily',
   );
 
-  Future<void> _shareImage() => shareAsImage(
+  Future<void> _shareImage() => showShareCardSheet(
     context,
     title: widget.title,
     message: widget.text,

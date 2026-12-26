@@ -33,7 +33,7 @@ Başka yol, parametre ya da yöntem kabul edilmez; hata ayrıntısı dışarı v
    `<adres>/v1/chapter/7/1` Fâtiha'nın ses adresini göstermeli.
 4. **Uygulamayı derle:** adresi derleme komutuna ekle (gizli değil):
    ```
-   flutter build appbundle --release --dart-define=COLLECT_API_KEY=<anahtar> --dart-define=QURAN_AUDIO_API=https://vaktinde-quran-audio.<hesabın>.workers.dev
+   flutter build appbundle --release --dart-define=QURAN_AUDIO_API=https://vaktinde-quran-audio.<hesabın>.workers.dev
    ```
    Bu değer verilmezse uygulamada "Dinle" düğmesi görünmez.
 

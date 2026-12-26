@@ -508,7 +508,7 @@ class _SurahReaderViewState extends State<SurahReaderView>
   void _share(QuranAyah ayah) {
     final loc = AppLocalizations.of(context)!;
     final translation = ayah.translation;
-    shareAsImage(
+    showShareCardSheet(
       context,
       title: loc.quranAyahRef(
         widget.surah.displayName(_language!),

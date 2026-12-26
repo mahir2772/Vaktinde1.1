@@ -226,6 +226,7 @@ class _ZakatViewState extends State<ZakatView> {
       _interstitialAd = ZakatView.debugLoadedAd;
       return;
     }
+    if (!AdHelper.instance.canLoadInterstitial()) return;
     InterstitialAd.load(
       adUnitId: AdIds.zakatInterstitial,
       request: const AdRequest(),
@@ -255,9 +256,17 @@ class _ZakatViewState extends State<ZakatView> {
   // reklam yerine "Reklamlar hakkında" (bu ziyarette reklam yok).
   void _maybeShowAd() {
     if (!AdConsent.canRequestAds.value) return;
-    final ad = _interstitialAd;
-    if (ad == null || _adShown) return;
+    if (_adShown) return;
     if (!AdHelper.instance.canShowInterstitial()) return;
+    final ad = _interstitialAd;
+    if (ad == null) {
+      if (AdHelper.instance.canShowInfoWithoutAd &&
+          !AdHelper.instance.startupWindowOpen()) {
+        _adShown = true;
+        AdHelper.instance.showInfoInstead(context);
+      }
+      return;
+    }
     _adShown = true;
     if (AdHelper.instance.showInfoInstead(context)) return;
     _interstitialAd = null;
@@ -284,6 +293,11 @@ class _ZakatViewState extends State<ZakatView> {
       _isLoadingRates = false;
       // Yenilemede canlı değeri olmayan alanlardaki elle girilen değer korunur
       _applyRate(_goldPriceController, _selectedGoldType, keepManual: true);
+      _applyRate(
+        _silverPriceController,
+        EconomyService.silverGramKey,
+        keepManual: true,
+      );
       _applyRate(
         _currencyRateController,
         _selectedCurrencyType,

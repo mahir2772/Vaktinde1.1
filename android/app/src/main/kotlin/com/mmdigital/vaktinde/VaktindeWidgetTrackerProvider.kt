@@ -59,13 +59,14 @@ class VaktindeWidgetTrackerProvider : VaktindeWidgetProvider() {
         fun tapUri(date: String, cell: Int): Uri = Uri.parse("vaktinde://tracker/toggle?date=$date&prayer=$cell")
 
         fun state(data: SharedPreferences, now: Calendar): State {
+            val cityNow = PrayerWidgetData.cityCalendar(data, now)
             val date = PrayerWidgetData.dateKey(now)
             val mask = if (data.getString(DATE_KEY, null) == date) (data.all[MASK_KEY] as? Number)?.toInt() ?: 0 else 0
             val excused = data.getString(EXCUSED_KEY, null)?.split(",")?.contains(date) == true
             val day = PrayerWidgetData.today(data, now)
             val nowMs = now.timeInMillis
             // Vakti giren hücre açılır (sıradaki vakitle aynı 1 sn payı); vakit yoksa (0) hiçbiri
-            val times = PRAYERS.map { PrayerWidgetData.timeMs(day.times[it], 0, now) }
+            val times = PRAYERS.map { PrayerWidgetData.timeMs(day.times[it], 0, cityNow) }
             val cells = times.mapIndexed { i, time ->
                 when {
                     excused -> Cell.EXCUSED

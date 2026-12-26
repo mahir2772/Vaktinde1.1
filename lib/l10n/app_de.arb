@@ -1525,5 +1525,20 @@
     },
     "tipPrayerSilence": "Kein Klingeln im Gebet: Gebetsruhe schaltet Ihr Telefon zu Gebetszeiten und freitags automatisch stumm.",
     "tipPrayerSilenceAction": "Einrichten",
-    "prayerSilencePermissionBanner": "Diese Berechtigung wird nur genutzt, um das Telefon während der Gebetszeiten stummzuschalten und danach wiederherzustellen. Wählen Sie Vaktinde in der Liste aus."
+    "prayerSilencePermissionBanner": "Diese Berechtigung wird nur genutzt, um das Telefon während der Gebetszeiten stummzuschalten und danach wiederherzustellen. Wählen Sie Vaktinde in der Liste aus.",
+    "shareCardPreviewTitle": "Kartendesign",
+    "shareCardFormatPost": "Beitrag",
+    "shareCardFormatStory": "Story",
+    "shareCardShuffle": "Zufällig",
+    "shareCardFitHint": "Langer Text — Story-Format testen",
+    "shareThemeEmerald": "Smaragd",
+    "shareThemeIvory": "Elfenbein",
+    "shareThemeMidnight": "Nacht",
+    "shareThemeSage": "Salbei",
+    "shareThemeTerracotta": "Ton",
+    "shareThemeGraphite": "Graphit",
+  "whatsNewShareCardTitle": "Neue Teilkarten",
+  "whatsNewShareCardDesc": "Verse, Hadithe, Bittgebete und Freitagsgrüße in 6 Designs als Beitrag oder Story teilen",
+  "whatsNewZakatRatesTitle": "Aktuelle Zakat- & Silberkurse",
+  "whatsNewZakatRatesDesc": "Gold, Gramm-Silber und 15 Währungen werden 4-mal täglich automatisch aktualisiert – auch offline"
 }

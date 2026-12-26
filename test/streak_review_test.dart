@@ -555,6 +555,50 @@ void main() {
         expect(reviewRequests, 1);
       },
     );
+
+    test(
+      '60 gün soğuma bitince yeniden istenir, en fazla 3 istekten sonra durur',
+      () async {
+        SharedPreferences.setMockInitialValues(twoDays());
+
+        final first = startUsage();
+        await first.settled;
+        expect(reviewRequests, 1);
+        first.dispose();
+
+        // 59 gün sonra: hâlâ soğumada
+        StreakReviewPrompt.debugReset();
+        now = now.add(const Duration(days: 59));
+        final tooSoon = startUsage();
+        await tooSoon.settled;
+        expect(reviewRequests, 1);
+        tooSoon.dispose();
+
+        // 60. gün: 2. istek
+        StreakReviewPrompt.debugReset();
+        now = now.add(const Duration(days: 1));
+        final second = startUsage();
+        await second.settled;
+        expect(reviewRequests, 2);
+        second.dispose();
+
+        // 60 gün daha: 3. ve son istek
+        StreakReviewPrompt.debugReset();
+        now = now.add(const Duration(days: 60));
+        final third = startUsage();
+        await third.settled;
+        expect(reviewRequests, 3);
+        third.dispose();
+
+        // 60 gün daha: maxRequests (3) doldu, durur
+        StreakReviewPrompt.debugReset();
+        now = now.add(const Duration(days: 60));
+        final fourth = startUsage();
+        await fourth.settled;
+        expect(reviewRequests, 3);
+        fourth.dispose();
+      },
+    );
   });
 
   group('Ana ekran (MainWrapper)', () {
