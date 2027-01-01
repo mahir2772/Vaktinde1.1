@@ -1,4 +1,4 @@
-// Reklam: içerik sınırı (PG) reklam SDK'sı başlamadan verilir, hata açılışı
+// Reklam: içerik sınırı (T) reklam SDK'sı başlamadan verilir, hata açılışı
 // bozmaz; Araçlar'dan Ayarlar, Dualar, Namaz Hocası ve Yakındaki Camiler
 // (harita) geçiş reklamsız açılır; uygulama açılış reklamı sıklık ve kısıtları.
 import 'package:ezan_saati/core/ui/ui.dart';
@@ -70,7 +70,7 @@ void main() {
 
   List<String> methods() => [for (final c in adCalls) c.method];
 
-  test('içerik sınırı PG, reklam SDK\'sı başlamadan önce verilir', () async {
+  test('içerik sınırı T, reklam SDK\'sı başlamadan önce verilir', () async {
     final run = AdConsent.gatherAndStartAds();
     expect(AdConsent.isGatheringConsent, isTrue);
     await run;
@@ -80,7 +80,7 @@ void main() {
     final config = methods().indexOf('MobileAds#updateRequestConfiguration');
     expect(config, isNonNegative);
     expect(config, lessThan(methods().indexOf('MobileAds#initialize')));
-    expect((adCalls[config].arguments as Map)['maxAdContentRating'], 'PG');
+    expect((adCalls[config].arguments as Map)['maxAdContentRating'], 'T');
     // Bir kez: rıza güncellemesinden sonraki ikinci deneme yinelemez
     expect(
       methods().where((m) => m == 'MobileAds#updateRequestConfiguration'),

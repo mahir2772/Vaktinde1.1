@@ -314,14 +314,14 @@ class AdConsent {
     _setCanRequestAds(true);
   }
 
-  /// Aile dostu içerik sınırı (en fazla PG): SDK başlamadan ve ilk reklam
-  /// isteğinden önce verilir. Ayarlanamazsa reklamlar yine başlar (AdMob
-  /// panelindeki sınır geçerli kalır).
+  /// İçerik sınırı (en fazla T / 12+): 18+ içerikleri engellerken genel
+  /// banner envanterini açık tutar. SDK başlamadan ve ilk reklam isteğinden
+  /// önce verilir.
   static Future<void> _applyRequestConfiguration() async {
     try {
       await MobileAds.instance
           .updateRequestConfiguration(
-            RequestConfiguration(maxAdContentRating: MaxAdContentRating.pg),
+            RequestConfiguration(maxAdContentRating: MaxAdContentRating.t),
           )
           .timeout(const Duration(seconds: 5));
     } catch (e) {

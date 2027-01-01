@@ -13,14 +13,29 @@ class AdBannerWidget extends StatefulWidget {
 
   const AdBannerWidget({super.key, this.adUnitId});
 
+  /// Testler: iç sayfa istek aralığı sayacını sıfırlar
+  @visibleForTesting
+  static void debugResetThrottle() {
+    _AdBannerWidgetState._lastInnerRequestAt = null;
+  }
+
   @override
   State<AdBannerWidget> createState() => _AdBannerWidgetState();
 }
 
 class _AdBannerWidgetState extends State<AdBannerWidget> {
+  static const Duration _innerMinInterval = Duration(seconds: 15);
+  static DateTime? _lastInnerRequestAt;
+
   BannerAd? _bannerAd;
+  Timer? _delayTimer;
   bool _isLoaded = false;
   bool _loading = false;
+  bool _loadAttempted = false;
+  int _width = 0;
+
+  bool get _isInnerBanner =>
+      widget.adUnitId == null || widget.adUnitId == AdIds.innerBanner;
 
   @override
   void initState() {
@@ -33,28 +48,55 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (AdConsent.canRequestAds.value && _bannerAd == null && !_loading) {
-      unawaited(_loadAd());
+    final width = MediaQuery.sizeOf(context).width.truncate();
+    if (width > 0) _width = width;
+    if (AdConsent.canRequestAds.value && !_loadAttempted) {
+      _scheduleOrLoad();
     }
   }
 
   void _onConsentChanged() {
     if (!AdConsent.canRequestAds.value || !mounted) return;
     AdConsent.canRequestAds.removeListener(_onConsentChanged);
+    if (!_loadAttempted) {
+      _scheduleOrLoad();
+    }
+  }
+
+  void _scheduleOrLoad() {
+    if (_bannerAd != null ||
+        _loading ||
+        _loadAttempted ||
+        _delayTimer != null) {
+      return;
+    }
+    if (_isInnerBanner && _lastInnerRequestAt != null) {
+      final elapsed = DateTime.now().difference(_lastInnerRequestAt!);
+      if (!elapsed.isNegative && elapsed < _innerMinInterval) {
+        final remaining = _innerMinInterval - elapsed;
+        _delayTimer = Timer(remaining, () {
+          _delayTimer = null;
+          if (mounted && AdConsent.canRequestAds.value) {
+            unawaited(_loadAd());
+          }
+        });
+        return;
+      }
+    }
     unawaited(_loadAd());
   }
 
   Future<void> _loadAd() async {
-    if (_bannerAd != null || _loading) return;
+    if (_bannerAd != null || _loading || _loadAttempted) return;
     _loading = true;
+    _loadAttempted = true;
     try {
-      final width = MediaQuery.sizeOf(context).width.truncate();
       AdSize size = AdSize.banner;
-      if (width > 0) {
+      if (_width > 0) {
         try {
           final adaptive =
               await AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(
-                width,
+                _width,
               );
           if (adaptive != null) size = adaptive;
         } catch (_) {}
@@ -62,6 +104,9 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
       if (!mounted || !AdConsent.canRequestAds.value || _bannerAd != null) {
         _loading = false;
         return;
+      }
+      if (_isInnerBanner) {
+        _lastInnerRequestAt = DateTime.now();
       }
       final ad = BannerAd(
         adUnitId: widget.adUnitId ?? AdIds.innerBanner,
@@ -95,6 +140,8 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
 
   @override
   void dispose() {
+    _delayTimer?.cancel();
+    _delayTimer = null;
     AdConsent.canRequestAds.removeListener(_onConsentChanged);
     _bannerAd?.dispose();
     _bannerAd = null;
